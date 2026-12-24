@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AML Investigation Agents</title>
+<style>
+  :root { --ink:#14213d; --muted:#5c677d; --line:#d9dee7; --bg:#f6f7fb; --accent:#1f6feb; --sar:#b42318; --ok:#067647; --warn:#b54708; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 20px; background:var(--ink); color:#fff; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:baseline; }
+  header h1 { font-size:18px; margin:0; }
+  header small { color:#c9d1e3; }
+  main { display:grid; grid-template-columns: 280px 1fr; gap:16px; padding:16px; max-width:1200px; margin:0 auto; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; padding:10px; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; min-width:0; }
+  h2 { font-size:15px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  ul { list-style:none; margin:0; padding:0; }
+  .alert { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .alert b { display:block; }
+  .alert span { color:var(--muted); font-size:13px; }
+  button { font:inherit; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:focus-visible { outline:3px solid #f5b400; outline-offset:2px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .verdict { font-size:22px; font-weight:700; margin:0 0 4px; }
+  .ESCALATE_SAR { color:var(--sar); } .CLOSE_FALSE_POSITIVE { color:var(--ok); } .REQUEST_INFO { color:var(--warn); }
+  .meta { color:var(--muted); margin:0 0 12px; overflow-wrap:anywhere; }
+  .steps { list-style:none; border-left:3px solid var(--line); margin:8px 0 14px 6px; padding-left:14px; }
+  .steps li { position:relative; margin:0 0 6px; }
+  .steps li::before { content:""; position:absolute; left:-21px; top:7px; width:11px; height:11px; border-radius:50%; background:var(--accent); }
+  .steps li.err::before { background:var(--sar); }
+  .steps li.d0 { font-weight:600; margin-top:10px; }
+  .steps li.d1 { margin-left:18px; font-size:14px; }
+  .steps li.d1::before { width:7px; height:7px; left:-37px; top:9px; background:var(--muted); }
+  .num { font-variant-numeric: tabular-nums; color:var(--muted); font-size:13px; }
+  .narrative { background:var(--bg); border-left:4px solid var(--accent); padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .flag { display:inline-block; background:#fef3f2; color:var(--sar); border:1px solid #fecdca; border-radius:4px; padding:0 6px; font-size:13px; }
+  .approval { border-top:1px solid var(--line); padding:10px 0; }
+  .approval p { margin:4px 0 8px; overflow-wrap:anywhere; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  #status { min-height:1.5em; color:var(--muted); }
+</style>
+</head>
+<body>
+<header><h1>AML Investigation Agents</h1><small>Synthetic data only. Offline scripted models unless an API key is configured.</small></header>
+<main>
+  <section aria-labelledby="q">
+    <h2 id="q">Alert queue</h2>
+    <ul id="alerts"></ul>
+  </section>
+  <div style="display:grid; gap:16px; min-width:0">
+    <section aria-live="polite" aria-labelledby="r">
+      <h2 id="r">Investigation</h2>
+      <div id="status">Select an alert and press Investigate.</div>
+      <div id="result"></div>
+    </section>
+    <section aria-labelledby="a">
+      <h2 id="a">Awaiting human approval</h2>
+      <div id="approvals"><p class="meta">Nothing pending.</p></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function loadAlerts() {
+  const alerts = await api("/api/alerts");
+  $("alerts").innerHTML = alerts.map(a => `<li class="alert"><div><b>${esc(a.alert_id)}</b><span>${esc(a.rule.replaceAll("_"," ").toLowerCase())}</span></div>
+    <button data-id="${esc(a.alert_id)}" aria-label="Investigate ${esc(a.alert_id)}">Investigate</button></li>`).join("");
+  document.querySelectorAll("#alerts button").forEach(b => b.onclick = () => investigate(b.dataset.id, b));
+}
+function render(r) {
+  const rep = r.report || {};
+  const steps = (r.trace || []).map(s => `<li class="d${s.depth || 0} ${s.status === "ok" ? "" : "err"}">${esc(s.label)} <span class="num">${s.ms} ms${s.tokens ? " · " + s.tokens + " tokens" : ""}</span></li>`).join("");
+  const q = (r.quarantined || []).length ? `<p><span class="flag">Prompt injection quarantined: ${esc(r.quarantined.join(", "))}</span></p>` : "";
+  $("result").innerHTML = `<p class="verdict ${esc(rep.disposition)}">${esc((rep.disposition || r.status).replaceAll("_"," "))}</p>
+    <p class="meta">${esc(r.alert_id)} · risk ${esc(r.risk_score)} · plan: ${esc((r.plan || []).join(" → "))} · revisions ${esc(r.revisions || 0)} ·
+      ${esc(r.usage.tokens)} tokens · $${Number(r.usage.usd).toFixed(5)} (estimated) · outcome: ${esc(r.action || r.status)}</p>
+    ${q}<div class="narrative">${esc(rep.narrative || "")}</div>
+    <h2 style="margin-top:14px">Agent trajectory</h2><ol class="steps">${steps}</ol>`;
+}
+async function investigate(id, btn) {
+  btn.disabled = true; $("status").textContent = `Investigating ${id}…`;
+  try { const r = await api("/api/investigations", {alert_id:id}); render(r); $("status").textContent = ""; await loadApprovals(); }
+  catch (e) { $("status").textContent = "Error: " + e.message; }
+  finally { btn.disabled = false; }
+}
+async function loadApprovals() {
+  const items = await api("/api/approvals");
+  if (!items.length) { $("approvals").innerHTML = `<p class="meta">Nothing pending.</p>`; return; }
+  $("approvals").innerHTML = items.map(p => `<div class="approval"><b>${esc(p.alert_id)} → ${esc((p.disposition || "review").replaceAll("_"," "))}</b>
+    <span class="num"> risk ${esc(p.risk_score)}</span><p>${esc(p.narrative)}</p>
+    <div class="row"><button data-t="${esc(p.thread_id)}" data-d="approve">Approve &amp; execute</button>
+    <button class="secondary" data-t="${esc(p.thread_id)}" data-d="reject">Return to analyst</button></div></div>`).join("");
+  document.querySelectorAll("#approvals button").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const r = await api(`/api/approvals/${b.dataset.t}`, {decision:b.dataset.d, reviewer:"ui-analyst"});
+    render(r); await loadApprovals();
+  });
+}
+loadAlerts(); loadApprovals();
+</script>
+</body>
+</html>

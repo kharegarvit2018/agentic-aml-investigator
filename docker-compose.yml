@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      AML_OTEL: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      AML_BASE_URL: http://localhost:8000
+    volumes: ["aml-data:/data"]
+    depends_on: [jaeger]
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686", "4318:4318"]
+volumes:
+  aml-data:
