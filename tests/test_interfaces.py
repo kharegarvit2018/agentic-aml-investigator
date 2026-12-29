@@ -116,7 +116,7 @@ def test_cli(tmp_path, capsys):
     assert cli.main(["eval"]) == 0
     assert "saves" in capsys.readouterr().out
     pytest.importorskip("langgraph")
-    cli.main(["--data-dir", d, "langgraph-demo"])
+    cli.main(["--data-dir", str(tmp_path / "lg"), "langgraph-demo"])
     assert "sar_filed" in capsys.readouterr().out
 
 
