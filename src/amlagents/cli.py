@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 from typing import Sequence
@@ -17,9 +18,19 @@ def _print_state(state: dict) -> None:
     print(f"  narrative: {rep.get('narrative', '')}")
 
 
+def _guarded(action) -> int:
+    try:
+        action()
+        return 0
+    except ValueError as exc:  # unknown alert, nothing to approve, or a checkpoint that failed its integrity check
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="aml", description="Agentic AML investigator (synthetic data).")
-    p.add_argument("--data-dir", default="data", help="SQLite checkpoints + memory live here")
+    p.add_argument("--data-dir", default="data", help="SQLite checkpoints, approval ledger and memory live here (set AML_APPROVAL_KEY "
+                   "so separate invocations can verify each other's signed records)")
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("investigate")
     i.add_argument("alert_id")
@@ -27,7 +38,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     d = sub.add_parser("decide")
     d.add_argument("thread_id")
     d.add_argument("decision", choices=["approve", "reject"])
-    d.add_argument("--reviewer", default="analyst")
+    d.add_argument("--reviewer", default=getpass.getuser(), help="recorded on the approval; the CLI trusts the local operator (default: OS user)")
     sub.add_parser("eval", help="Run the golden set in frugal and naive modes and compare cost")
     s = sub.add_parser("serve")
     s.add_argument("--host", default="127.0.0.1")
@@ -52,11 +63,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     from .workflow import Investigator
     inv = Investigator(data_dir=args.data_dir)
     if args.cmd == "investigate":
-        _print_state(inv.investigate(args.alert_id))
-    elif args.cmd == "approvals":
+        return _guarded(lambda: _print_state(inv.investigate(args.alert_id)))
+    if args.cmd == "approvals":
         print(json.dumps(inv.pending(), indent=2))
     elif args.cmd == "decide":
-        _print_state(inv.decide(args.thread_id, args.decision, args.reviewer))
+        return _guarded(lambda: _print_state(inv.decide(args.thread_id, args.decision, args.reviewer)))
     elif args.cmd == "mcp":  # pragma: no cover - blocking
         from .mcp_server import build_mcp_server
         build_mcp_server(inv).run()

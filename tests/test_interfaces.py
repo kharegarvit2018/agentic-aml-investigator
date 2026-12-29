@@ -13,9 +13,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 from amlagents.web.app import create_app  # noqa: E402
 
 
+API_KEY = "test-api-key-0123456789abcdef"
+
+
 @pytest.fixture
-def client():
-    return TestClient(create_app(Investigator()))
+def client(monkeypatch):
+    monkeypatch.setenv("AML_API_KEY", API_KEY)
+    monkeypatch.delenv("AML_REVIEWERS", raising=False)
+    return TestClient(create_app(Investigator()), headers={"Authorization": f"Bearer {API_KEY}"})
 
 
 def test_web_ui_and_hitl_api(client):
@@ -61,6 +66,11 @@ def test_remote_agent_over_a2a(client):
     assert any(e["tool"] == "a2a:message/send" for e in s["evidence"])
     with pytest.raises(RuntimeError):
         A2AClient("http://test", http=client).send({})
+    anon = A2AClient("http://test", http=TestClient(client.app))  # no key: refused, and the run degrades to a human, not a crash
+    with pytest.raises(RuntimeError, match="bearer token"):
+        anon.send({"skill": "adverse-media", "customer_id": "C006"})
+    s = Investigator(remote_agents={"media": RemoteAgent(anon, "adverse-media")}).investigate("A-008")
+    assert s["agent_status"]["media"] == "error" and s["_status"] == "interrupted" and s.get("action") != "auto_closed"
 
 
 def test_mcp_exposes_only_read_tools():

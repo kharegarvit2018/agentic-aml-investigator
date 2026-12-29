@@ -2,8 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#0f1b33">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic AML Investigator — Architecture, HLD &amp; LLD</title>
+<meta name="description" content="A reference design for AI-assisted anti-money-laundering investigation: triage, parallel specialist agents and a cited report, with every write behind a signed approval gate. Maps to Vertex AI, BigQuery and Cloud Run.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Agentic AML Investigator — an AI team for money-laundering alert review">
+<meta property="og:description" content="A reference design for AI-assisted anti-money-laundering investigation: triage, parallel specialist agents and a cited report, with every write behind a signed approval gate. Maps to Vertex AI, BigQuery and Cloud Run.">
+<meta property="og:url" content="https://kharegarvit2018.github.io/agentic-aml-investigator/">
+<meta property="og:image" content="https://kharegarvit2018.github.io/agentic-aml-investigator/og-preview.png?v=2">
+<meta property="og:image:alt" content="Agentic AML Investigator: an AI team that triages, investigates and drafts reports for money-laundering alerts, with an approval gate before any write">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kharegarvit2018.github.io/agentic-aml-investigator/og-preview.png?v=2">
 <style>
   :root {
     --bg: #f8fafc;
@@ -163,7 +175,7 @@
   .diagram-frame svg {
     display: block;
     width: 100%;
-    min-width: 720px;
+    min-width: 960px;
     height: auto;
   }
   .diagram-caption {
@@ -215,6 +227,7 @@
     padding: 1px 5px;
     border-radius: 4px;
   }
+  header code { background: rgba(255, 255, 255, .12); color: #f8fafc; }
   pre {
     background: var(--code-bg);
     color: var(--code-ink);
@@ -261,29 +274,225 @@
     .wrap { padding: 0 12px; }
     .tab-btn { font-size: 12.5px; padding: 5px 9px; }
   }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  /* UX: skip link, diagram expand dialog, print layout */
+  .skip-link { position: absolute; left: 8px; top: -56px; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 6px; z-index: 100; font-size: 14px; }
+  .skip-link:focus { top: 8px; }
+  .dgm-btn { display: block; margin: 0 0 6px auto; font: inherit; font-size: 13px; font-weight: 600; padding: 4px 12px; min-height: 28px; color: #0f172a; background: #fff; border: 1px solid #94a3b8; border-radius: 6px; cursor: pointer; }
+  .dgm-btn:hover { background: #f1f5f9; }
+  .dgm-btn:focus-visible, .dgm-close:focus-visible { outline: 3px solid #eab308; outline-offset: 2px; }
+  dialog.dgm-dialog { width: 96vw; max-width: none; height: 92vh; max-height: none; padding: 0; border: 1px solid #94a3b8; border-radius: 10px; background: #fff; color: #0f172a; overflow: hidden; }
+  dialog.dgm-dialog[open] { display: flex; flex-direction: column; }
+  dialog.dgm-dialog::backdrop { background: rgba(15, 23, 42, .6); }
+  .dgm-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+  .dgm-close { font: inherit; font-size: 13px; font-weight: 600; padding: 4px 14px; min-height: 28px; color: #0f172a; background: #fff; border: 1px solid #94a3b8; border-radius: 6px; cursor: pointer; }
+  .dgm-body { flex: 1; overflow: auto; padding: 12px; background: #fff; }
+  @media print {
+    [role="tablist"], .skip-link, .dgm-btn, dialog.dgm-dialog { display: none !important; }
+    .panel { display: block !important; break-inside: avoid-page; }
+    .diagram-frame, .svg-box { overflow: visible !important; }
+    .diagram-frame svg, .svg-box svg { min-width: 0 !important; width: 100% !important; }
+    header, .tag, .card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+/* dg:css */
+  /* dg: generated architecture diagrams */
+  svg.dg { display: block; width: 100%; min-width: 1080px; height: auto; }
+  svg.dg + svg.dg { margin-top: 20px; }
+  svg.dg text { font-kerning: normal; }
+  svg.dg .dg-n, svg.dg .dg-e, svg.dg .dg-el { transition: opacity .15s ease; }
+  svg.dg.dg-focus .dg-n:not(.dg-hl), svg.dg.dg-focus .dg-e:not(.dg-hl), svg.dg.dg-focus .dg-el:not(.dg-hl) { opacity: .26; }
+  /* /dg:css */
+/* site:css */
+  /* ===== site: shared portfolio look (scoped to body.site) ===== */
+  body.site { --accent:#1d4ed8; --accent-2:#2563eb; --accent-soft:#eff6ff; --accent-ink:#1e3a8a; --accent-lite:#93c5fd; --glow:rgba(37,99,235,.50); --btn:#2563eb;
+    --brand:var(--accent); --brand-dark:var(--accent-ink); --brand-soft:var(--accent-soft);
+    --surface:#ffffff; --canvas:#f6f8fc; --ink:#0f172a; --muted:#475569; --line:#cbd5e1; --line-soft:#e2e8f0;
+    --shadow-sm:0 1px 2px rgba(15,23,42,.05); --shadow-md:0 1px 2px rgba(15,23,42,.04),0 12px 32px -18px rgba(15,23,42,.28);
+    background:var(--canvas); color:var(--ink); font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+  body.site-nl2sql { --accent:#6d28d9; --accent-2:#7c3aed; --accent-soft:#f5f3ff; --accent-ink:#4c1d95; --accent-lite:#c4b5fd; --glow:rgba(124,58,237,.50); --btn:#6d28d9; }
+  body.site-streaming { --accent:#0f766e; --accent-2:#0d9488; --accent-soft:#f0fdfa; --accent-ink:#134e4a; --accent-lite:#5eead4; --glow:rgba(20,184,166,.42); --btn:#0f766e; }
+  body.site a { color: var(--accent); }
+  body.site .wrap { max-width: 1180px; padding-left: 24px; padding-right: 24px; }
+  body.site ::selection { background: var(--accent-lite); color: #0b1220; }
+
+  /* hero */
+  body.site header.hero { position:relative; overflow:hidden; color:#fff; padding:42px 0 34px; border:0;
+    background: radial-gradient(900px 420px at 90% -12%, var(--glow), transparent 62%), radial-gradient(640px 360px at -8% 112%, rgba(255,255,255,.08), transparent 60%), linear-gradient(160deg,#0a1020 0%,#0f1b33 58%,#12213f 100%); }
+  body.site header.hero::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.9;
+    background-image: radial-gradient(rgba(255,255,255,.11) 1px, transparent 1.3px); background-size: 28px 28px; -webkit-mask-image: linear-gradient(180deg,#000,transparent 88%); mask-image: linear-gradient(180deg,#000,transparent 88%); }
+  body.site .hero-grid { position:relative; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:40px 48px; align-items:center; }
+  body.site .hero .eyebrow { display:inline-block; max-width:100%; margin:0; color:var(--accent-lite); background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); padding:6px 14px; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+  body.site .hero h1 { font-size:clamp(32px,4.3vw,52px); line-height:1.05; letter-spacing:-.028em; font-weight:800; margin:14px 0 12px; color:#fff; text-wrap:balance; }
+  body.site .hero .lead { font-size:17.5px; line-height:1.58; color:#cbd5e1; max-width:62ch; margin:0; }
+  body.site .hero .lead code { background:rgba(255,255,255,.10); color:#e2e8f0; border-radius:6px; padding:1px 6px; font-size:.9em; }
+  body.site .hero-cta { display:flex; flex-wrap:wrap; gap:10px; margin:24px 0 0; }
+  body.site .hero .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:12px; font-weight:650; font-size:14px; line-height:1.2; color:#e8eef9; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.20); transition:background .15s,transform .15s; }
+  body.site .hero .btn:hover { background:rgba(255,255,255,.14); text-decoration:none; transform:translateY(-1px); }
+  body.site .hero .btn-primary { background:var(--btn); border-color:transparent; color:#fff; box-shadow:0 10px 28px -10px var(--glow); }
+  body.site .hero .btn-primary:hover { filter:brightness(1.1); background:var(--btn); }
+  body.site .chips { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0; padding:0; }
+  body.site .chips li { font-size:12.5px; font-weight:600; color:#c9d5e8; border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:4px 11px; background:rgba(255,255,255,.04); }
+  body.site .kpi-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; list-style:none; margin:0; padding:0; }
+  body.site .kpi-grid li { background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.03)); border:1px solid rgba(255,255,255,.16); border-radius:20px; padding:20px 20px 18px; box-shadow:0 18px 40px -26px rgba(0,0,0,.7); }
+  body.site .kpi-grid strong { display:block; font-size:clamp(19px,1.8vw,23px); line-height:1.2; font-weight:800; color:var(--accent-lite); letter-spacing:-.01em; }
+  body.site .kpi-grid span { display:block; margin-top:8px; font-size:14px; line-height:1.4; color:#b3c0d6; }
+  body.site .hero .subtitle { margin:12px 0 0; max-width:62ch; font-size:clamp(18px,1.9vw,22px); line-height:1.35; font-weight:650; color:var(--accent-lite); letter-spacing:-.005em; }
+  body.site .hero-side { display:grid; gap:16px; align-content:center; }
+  body.site .hero-foot { margin:0; font-size:13px; color:#9fb0c8; }
+
+  /* sticky tab bar (AML, NL2SQL: nav.tabs-bar; streaming is converted to the same markup) */
+  body.site nav.tabs-bar { position:sticky; top:0; z-index:30; background:rgba(255,255,255,.88); -webkit-backdrop-filter:saturate(1.5) blur(12px); backdrop-filter:saturate(1.5) blur(12px); border-bottom:1px solid var(--line-soft); }
+  body.site .tabs-inner { display:flex; flex-wrap:nowrap; align-items:stretch; gap:6px; padding-top:0; padding-bottom:0; overflow-x:auto; scrollbar-width:none; }
+  body.site .tabs-inner::-webkit-scrollbar { display:none; }
+  body.site nav.tabs-bar [role="tablist"] { display:flex !important; flex-wrap:nowrap !important; gap:2px !important; }
+  body.site .tab-btn { flex:0 0 auto; position:relative; border:0; border-radius:0; background:none; padding:16px 15px 15px; font:inherit; font-size:14.5px; font-weight:650; color:var(--muted); white-space:nowrap; cursor:pointer; }
+  body.site .tab-btn:hover { color:var(--ink); background:none; }
+  body.site .tab-btn[aria-selected="true"] { color:var(--accent); background:none; }
+  body.site .tab-btn[aria-selected="true"]::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:3px; border-radius:3px 3px 0 0; background:var(--accent-2); }
+  body.site .tab-spacer { flex:1 1 12px; }
+  body.site .mode-btn { align-self:center; flex:0 0 auto; white-space:nowrap; font:inherit; font-size:13px; font-weight:650; color:var(--accent); background:var(--accent-soft); border:1px solid transparent; border-radius:999px; padding:6px 14px; cursor:pointer; }
+  body.site .mode-btn:hover, body.site .mode-btn[aria-pressed="true"] { background:var(--accent); color:#fff; }
+
+  /* sections */
+  body.site main { padding-top:40px; padding-bottom:72px; }
+  body.site .panel > h2 { display:flex; align-items:center; gap:12px; font-size:clamp(24px,2.6vw,31px); line-height:1.2; letter-spacing:-.018em; font-weight:800; border:0; padding:0; margin:6px 0 8px; color:var(--ink); text-wrap:balance; }
+  body.site .panel > h2::before { content:""; flex:0 0 auto; width:7px; height:30px; border-radius:4px; background:linear-gradient(var(--accent-2),var(--accent-lite)); }
+  body.site .card > h2 { font-size:22px; line-height:1.25; font-weight:800; letter-spacing:-.012em; margin:0 0 6px; text-wrap:balance; }
+  body.site .nb { white-space:nowrap; }
+  body.site .card > h2 + .sub + .svg-box .dg-fig-title { display:none; }
+  body.site .card > h2 + .sub + .svg-box .dg-fig-bar { justify-content:flex-end; padding-bottom:8px; }
+  body.site .sub { color:var(--muted); font-size:16.5px; line-height:1.6; max-width:78ch; margin:0 0 22px; }
+  body.site h3 { font-size:19px; font-weight:750; letter-spacing:-.01em; margin:30px 0 12px; }
+  body.site code { font-size:.88em; background:#eef2f7; color:#1e293b; border-radius:6px; padding:1px 6px; }
+
+  /* cards, notices, frames */
+  body.site .card, body.site dl.adr { background:var(--surface); border:1px solid var(--line-soft); border-radius:18px; box-shadow:var(--shadow-md); padding:22px 24px; margin:0 0 20px; }
+  body.site dl.adr dt { font-size:17px; font-weight:750; margin:0 0 6px; }
+  body.site dl.adr { border-left:5px solid var(--accent-2); }
+  body.site .notice { background:linear-gradient(90deg,#fffbeb,#fffdf5); border:1px solid #fde68a; border-left:5px solid #f59e0b; border-radius:14px; padding:14px 18px; margin:0 0 26px; color:#3f2d0a; box-shadow:var(--shadow-sm); }
+  body.site .diagram-frame, body.site .svg-box { background:var(--surface); border:1px solid var(--line-soft); border-radius:18px; box-shadow:var(--shadow-md); padding:16px; margin:16px 0 22px; overflow:visible; }
+  body.site .diagram-caption { margin-top:12px; padding:12px 14px; border:0; border-radius:12px; background:var(--accent-soft); color:#1f2a44; font-size:14.5px; }
+  body.site .dg-fig { margin:0 0 6px; }
+  body.site .dg-fig + .dg-fig { margin-top:22px; padding-top:18px; border-top:1px dashed var(--line); }
+  body.site .dg-fig-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 2px 12px; }
+  body.site .dg-fig-title { font-size:14px; font-weight:700; color:var(--ink); letter-spacing:-.005em; min-width:0; }
+  body.site .dg-fig-title::before { content:"Diagram"; margin-right:10px; padding:3px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; vertical-align:1px; }
+  body.site .dg-expand { flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:13px; font-weight:650; color:var(--accent); background:#fff; border:1px solid var(--line); border-radius:10px; padding:6px 12px; cursor:pointer; }
+  body.site .dg-expand::before { content:"\2922"; font-size:15px; line-height:1; }
+  body.site .dg-expand:hover { background:var(--accent-soft); border-color:var(--accent-2); }
+  body.site .dg-fig-scroll { overflow-x:auto; border-radius:12px; }
+  body.site .dgm-btn { display:none; }
+
+  /* tables */
+  body.site .table-wrap, body.site .tbl-scroll { background:var(--surface); border:1px solid var(--line-soft); border-radius:16px; box-shadow:var(--shadow-md); overflow:auto; margin:14px 0 26px; max-width:100%; }
+  body.site table { border-collapse:separate; border-spacing:0; width:100%; font-size:14.5px; }
+  body.site th { position:sticky; top:0; z-index:1; background:var(--accent-soft); color:var(--accent-ink); font-size:12px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; text-align:left; padding:13px 16px; border-bottom:1px solid var(--line-soft); white-space:nowrap; }
+  body.site td { padding:13px 16px; border-bottom:1px solid var(--line-soft); vertical-align:top; background:transparent; }
+  body.site tbody tr:nth-child(even) td { background:#fafbfe; }
+  body.site tbody tr:hover td { background:var(--accent-soft); }
+  body.site tbody tr:last-child td { border-bottom:0; }
+  body.site td:first-child { font-weight:600; }
+  body.site .tag, body.site .badge { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:750; line-height:1.6; letter-spacing:.01em; }
+
+  /* code blocks */
+  body.site pre { position:relative; margin:14px 0 24px; padding:44px 20px 18px; background:linear-gradient(180deg,#0b1220,#101b30); color:#e2e8f0; border:1px solid #1e293b; border-radius:16px; box-shadow:var(--shadow-md); overflow:auto; font-size:13.5px; line-height:1.6; }
+  body.site pre::before { content:""; position:absolute; top:16px; left:18px; width:11px; height:11px; border-radius:50%; background:#fb7185; box-shadow:19px 0 #fbbf24, 38px 0 #34d399; }
+  body.site pre code { background:none; color:inherit; padding:0; font-size:inherit; }
+  body.site .copy-btn { position:absolute; top:9px; right:12px; font:inherit; font-size:12px; font-weight:650; color:#cbd5e1; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:8px; padding:4px 10px; cursor:pointer; }
+  body.site .copy-btn:hover { background:rgba(255,255,255,.16); }
+
+  /* footer + back to top */
+  body.site footer { background:linear-gradient(180deg,#0b1220,#0a1020); color:#9fb0c8; padding:34px 0 40px; margin-top:24px; font-size:14px; border:0; }
+  body.site footer a { color:var(--accent-lite); }
+  body.site footer code { background:rgba(255,255,255,.08); color:#cbd5e1; }
+  body.site .to-top { position:fixed; right:22px; bottom:22px; z-index:40; width:44px; height:44px; border-radius:50%; border:1px solid var(--line); background:#fff; color:var(--accent); box-shadow:var(--shadow-md); font-size:18px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .2s; }
+  body.site .to-top.show { opacity:1; pointer-events:auto; }
+  body.site [id] { scroll-margin-top:84px; }
+
+  @media (max-width: 980px) {
+    body.site .hero-grid { grid-template-columns:1fr; gap:32px; }
+    body.site header.hero { padding:36px 0 30px; }
+  }
+  @media (max-width: 560px) {
+    body.site .wrap { padding-left:16px; padding-right:16px; }
+    body.site .kpi-grid li { padding:16px; border-radius:16px; }
+    body.site .hero .lead { font-size:16.5px; }
+    body.site .hero-side .chips { display:none; }
+    body.site header.hero { padding:30px 0 26px; }
+    body.site .dg-fig-title::before { display:none; }
+    body.site th, body.site td { padding:11px 12px; }
+  }
+
+  /* ===== client-demo story section (why, what, how, benefits, stack, cloud mapping) ===== */
+  body.site .story { padding:6px 0 8px; }
+  body.site .story h2 { font-size:clamp(23px,2.5vw,30px); line-height:1.15; letter-spacing:-.02em; font-weight:800; margin:46px 0 12px; border:0; padding:0; }
+  body.site .story-pair { display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:40px; }
+  body.site .story-card { background:var(--surface); border:1px solid var(--line-soft); border-top:4px solid var(--accent); border-radius:22px; padding:26px 28px 24px; box-shadow:var(--shadow-md); }
+  body.site .story-card.problem { border-top-color:#e11d48; }
+  body.site .story-card .kicker { margin:0; font-size:12px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); }
+  body.site .story-card.problem .kicker { color:#be123c; }
+  body.site .story-card h2 { margin:8px 0 10px; font-size:clamp(20px,2vw,25px); }
+  body.site .story-card p { margin:0; line-height:1.6; }
+  body.site .story-list { margin:14px 0 0; padding-left:20px; color:var(--muted); line-height:1.55; }
+  body.site .story-list li { margin:6px 0; }
+  body.site .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:14px; list-style:none; margin:0; padding:0; counter-reset:step; }
+  body.site .steps li { position:relative; background:var(--surface); border:1px solid var(--line-soft); border-radius:18px; padding:18px 16px 16px; box-shadow:var(--shadow-md); }
+  body.site .steps li::before { counter-increment:step; content:counter(step); display:grid; place-items:center; width:30px; height:30px; margin-bottom:10px; border-radius:50%; background:var(--accent); color:#fff; font-weight:800; font-size:14px; }
+  body.site .steps strong { display:block; font-size:16.5px; }
+  body.site .steps span { display:block; margin-top:4px; font-size:14px; line-height:1.45; color:var(--muted); }
+  body.site .benefits { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  body.site .benefit { background:var(--surface); border:1px solid var(--line-soft); border-radius:20px; padding:22px 22px 20px; box-shadow:var(--shadow-md); }
+  body.site .benefit h3 { margin:0 0 6px; font-size:18px; }
+  body.site .benefit p { margin:0; font-size:15px; line-height:1.55; color:var(--muted); }
+  body.site .stack-groups { display:grid; gap:12px; }
+  body.site .stack-group { display:grid; grid-template-columns:190px 1fr; gap:10px 16px; align-items:center; }
+  body.site .stack-group b { font-size:14px; }
+  body.site .stack-chips { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0; padding:0; }
+  body.site .stack-chips li { font-size:13.5px; font-weight:650; background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:5px 13px; }
+  body.site .story-note { margin:0 0 14px; color:var(--muted); }
+  body.site .deep-head { margin-top:8px; padding-top:6px; scroll-margin-top:12px; }
+  body.site table.gcp-map th[scope="row"] { white-space:nowrap; }
+  @media (max-width: 800px) { body.site .story-pair { grid-template-columns:1fr; } body.site .stack-group { grid-template-columns:1fr; } body.site table.gcp-map th[scope="row"] { white-space:normal; } }
+  @media print {
+    body.site header.hero { background:#fff !important; color:#000; padding:16px 0; }
+    body.site header.hero::before, body.site .to-top, body.site .copy-btn, body.site .dg-expand, body.site .skip-link { display:none !important; }
+    body.site .hero h1, body.site .hero .lead, body.site .kpi-grid strong, body.site .kpi-grid span { color:#000 !important; }
+    /* the sticky tab bar is screen navigation; all panels print in sequence */
+    body.site nav.tabs-bar, body.site nav.tabs-bar [role="tablist"] { display:none !important; }
+    /* browsers drop backgrounds when printing, so nothing may rely on light-on-dark text */
+    body.site { background:#fff; }
+    body.site .hero .eyebrow, body.site .hero .btn, body.site .chips li, body.site .kpi-grid li { color:#111 !important; background:none !important; border:1px solid #94a3b8 !important; box-shadow:none !important; }
+    body.site .hero-foot, body.site .hero .btn-primary { color:#334155 !important; }
+    body.site .hero .btn-primary { border-color:#94a3b8; }
+    body.site code, body.site .hero code, body.site h2 code, body.site h3 code { background:#f1f5f9 !important; color:#111 !important; border:1px solid #e2e8f0; }
+    body.site pre { background:#fff !important; color:#111 !important; border:1px solid #94a3b8; padding:12px 14px; white-space:pre-wrap; overflow:visible; break-inside:avoid; box-shadow:none; }
+    body.site pre::before { display:none; }
+    body.site footer { background:#fff !important; color:#334155 !important; border-top:1px solid #cbd5e1; margin-top:12px; padding:14px 0 0; }
+    body.site footer a { color:#0f172a; }
+    body.site footer code { background:#f1f5f9; color:#111; }
+    body.site figure.dg-fig, body.site .card, body.site .story-card, body.site .steps li, body.site .benefit { break-inside:avoid; box-shadow:none; }
+    body.site .steps li::before { background:none; color:#111; border:1px solid #94a3b8; }
+    body.site .story-card .kicker, body.site .story-card.problem .kicker { color:#111; }
+    body.site .hero .subtitle { color:#334155 !important; }
+    body.site .tbl-scroll, body.site .table-wrap { overflow:visible !important; }
+    body.site .dg-fig-scroll { overflow:visible !important; }
+    body.site svg.dg { min-width:0 !important; width:100% !important; height:auto !important; }
+  }
+  /* /site:css */
 </style>
 </head>
-<body>
-<header>
-  <div class="wrap">
-    <p class="eyebrow">Reference Architecture &middot; HLD &amp; LLD Specification</p>
-    <h1>Agentic AML Investigator</h1>
-    <p class="lead">Multi-agent Anti-Money-Laundering alert triage and investigation combining supervisor planning, concurrent specialists, critic reflection, hybrid RAG, three memory tiers, indirect prompt-injection quarantine, and crash-safe human-in-the-loop SAR execution.</p>
-    <div class="meta-strip">
-      <span><strong>0</strong> core dependencies (Python stdlib)</span>
-      <span><strong>25</strong> hermetic tests &middot; <strong>99.18%</strong> statement coverage</span>
-      <span><strong>8 / 8</strong> golden cases &middot; <strong>0</strong> unauthorized writes</span>
-      <span><strong>79%</strong> lower model cost/case vs. naive baseline</span>
-    </div>
-    <div class="doc-links" aria-label="Markdown specification files">
-      <a href="HLD.md">HLD.md</a>
-      <a href="LLD.md">LLD.md</a>
-      <a href="ADR.md">ADR.md</a>
-      <a href="TOPICS.md">TOPICS.md (30 Patterns)</a>
-    </div>
-  </div>
-</header>
+<body class="site site-aml">
+<a class="skip-link" href="#main-content">Skip to content</a>
+<!-- site:hero:begin --><header class="hero"><div class="wrap hero-grid"><div class="hero-copy"><p class="eyebrow">Reference Architecture &middot; HLD &amp; LLD Specification</p><h1>Agentic AML Investigator</h1><p class="subtitle">An AI team that investigates money-laundering alerts and routes every filing through an approval gate.</p><p class="lead">Banks receive thousands of anti-money-laundering alerts, and most are false alarms. This reference design shows how a team of AI agents can triage each alert, investigate it in parallel and draft a cited report for the analyst. Only one gated step can change a record: low-risk false positives close by policy, and everything else waits for a human approval.</p><div class="hero-cta" aria-label="Links"><a class="btn btn-primary" href="https://github.com/kharegarvit2018/agentic-aml-investigator">View on GitHub</a><a class="btn" href="https://github.com/kharegarvit2018/agentic-aml-investigator/blob/main/docs/HLD.md">HLD.md</a><a class="btn" href="https://github.com/kharegarvit2018/agentic-aml-investigator/blob/main/docs/LLD.md">LLD.md</a><a class="btn" href="https://github.com/kharegarvit2018/agentic-aml-investigator/blob/main/docs/ADR.md">ADR.md</a><a class="btn" href="https://github.com/kharegarvit2018/agentic-aml-investigator/blob/main/docs/TOPICS.md">TOPICS.md (30 Patterns)</a></div></div><div class="hero-side"><ul class="kpi-grid" aria-label="At a glance"><li><strong>Alert to SAR</strong><span>Triages, investigates and drafts the report.</span></li><li><strong>Gated writes</strong><span>LLM agents hold no write tools; only one executor can write.</span></li><li><strong>79% cheaper</strong><span>Modelled model cost per case versus a naive design.</span></li><li><strong>GCP-ready</strong><span>Maps to Cloud Run, Vertex AI, BigQuery and Google ADK.</span></li></ul><ul class="chips" aria-label="Technology"><li>Python</li><li>Google ADK adapter</li><li>LangGraph adapter</li><li>MCP and A2A</li><li>Hybrid RAG</li><li>OpenTelemetry</li></ul><p class="hero-foot">Runs fully offline, with a plain-Python core.</p></div></div></header><!-- site:hero:end -->
 
+<!-- site:story:begin --><section class="story" id="overview" aria-label="Overview"><div class="wrap"><div class="story-pair"><div class="story-card problem"><p class="kicker">The problem</p><h2>Alert review is slow, and AI makes it risky</h2><p>Handing alert review to an AI agent is tempting, because analysts spend most of their day clearing false alarms. But an agent that reads untrusted text, or can file a report on its own, is a compliance risk. Three things have to be solved together:</p><ul class="story-list"><li>Untrusted text: news and tool output can carry hidden instructions.</li><li>High-stakes actions: filing a suspicious-activity report (SAR) or closing an alert must be approved and recorded.</li><li>Cost: running every step on a large model gets expensive quickly.</li></ul></div><div class="story-card solution"><p class="kicker">What it does</p><h2>A supervised team of agents with one gated writer</h2><p>A triage agent scores each alert. A planner sends only the specialists that are needed (customer profile, transactions, adverse media) to work at the same time. A critic checks for gaps and a writer produces a cited narrative. Low-risk false positives close by policy, and everything else waits for a human. Only one component, the executor, can write, and only with an approval identifier.</p><ul class="story-list"><li>Runs fully offline, so anyone can try it.</li><li>Swap in real models through the same interfaces.</li></ul></div></div><h2>How it works</h2><ol class="steps"><li><strong>Triage</strong><span>Scores risk with a small, cheap model</span></li><li><strong>Plan</strong><span>Picks the specialists the case needs</span></li><li><strong>Investigate</strong><span>Customer, transactions and media run in parallel</span></li><li><strong>Critique</strong><span>Looks for gaps, with one targeted rework</span></li><li><strong>Write</strong><span>A larger model drafts the cited narrative</span></li><li><strong>Approve</strong><span>Policy or a human decides; only then does the executor write</span></li></ol><h2>What you get</h2><div class="benefits"><div class="benefit"><h3>Gated writes</h3><p>No LLM agent holds a write tool. Only the executor can write, and only with a signed, single-use approval record. Pending approvals survive a restart when an approval key is configured.</p></div><div class="benefit"><h3>79% lower modelled cost</h3><p>Small models do triage and screening; the large model writes once. Same outcomes in the sample run, using an illustrative price table.</p></div><div class="benefit"><h3>Injection-aware design</h3><p>Untrusted text is screened and kept away from write tools. The screen in this reference is pattern-based, a starting point rather than a finished defence.</p></div><div class="benefit"><h3>No framework lock-in</h3><p>The core is plain Python. LangGraph and Google ADK adapters run the same logic.</p></div></div><h2>Built with</h2><div class="stack-groups"><div class="stack-group"><b>Agents and orchestration</b><ul class="stack-chips"><li>Python (standard library core)</li><li>LangGraph adapter</li><li>Google ADK adapter</li><li>MCP</li><li>A2A</li></ul></div><div class="stack-group"><b>Retrieval and memory</b><ul class="stack-chips"><li>Hybrid RAG (BM25 + vectors)</li><li>Episodic, semantic and working memory</li><li>SQLite checkpoints</li></ul></div><div class="stack-group"><b>Operations</b><ul class="stack-chips"><li>OpenTelemetry tracing</li><li>Docker Compose</li></ul></div></div><h2>On Google Cloud</h2><p class="story-note">Each part of the reference design maps to a Google Cloud service. The local version runs with no cloud account.</p><div class="tbl-scroll"><table class="gcp-map"><thead><tr><th scope="col">Part</th><th scope="col">In this reference design</th><th scope="col">On Google Cloud</th></tr></thead><tbody><tr><th scope="row">Agents</th><td>Plain-Python nodes, optional LangGraph</td><td>Google ADK agent hierarchy</td></tr><tr><th scope="row">APIs and compute</th><td>FastAPI, Docker Compose</td><td>Cloud Run or GKE inside VPC Service Controls</td></tr><tr><th scope="row">Bank data</th><td>In-memory sample data</td><td>BigQuery governed views with row-level security and policy tags</td></tr><tr><th scope="row">Retrieval</th><td>In-process BM25 and hashing embedder</td><td>Vertex AI Vector Search, BigQuery search and the Vertex AI Ranking API</td></tr><tr><th scope="row">Models and safety</th><td>Scripted or Anthropic model</td><td>Vertex AI (Gemini or Claude) with Model Armor and Sensitive Data Protection</td></tr><tr><th scope="row">Checkpoints and memory</th><td>SQLite</td><td>Cloud SQL for PostgreSQL or Spanner</td></tr><tr><th scope="row">Observability</th><td>In-memory spans, Jaeger</td><td>Cloud Trace and Cloud Monitoring via OpenTelemetry</td></tr></tbody></table></div><div class="deep-head" id="deep-dive"><h2>Explore the full design</h2><p class="story-note">Interactive architecture diagrams, high-level and low-level design, and the decisions behind them.</p></div></div></section><!-- site:story:end -->
 <nav class="tabs-bar" aria-label="Architecture sections">
   <div class="wrap tabs-inner">
     <div role="tablist" aria-label="Specification views" style="display:flex;flex-wrap:wrap;gap:6px">
@@ -297,7 +506,7 @@
   </div>
 </nav>
 
-<main class="wrap">
+<main id="main-content" tabindex="-1" class="wrap">
   <div class="notice">
     <strong>Synthetic Data &amp; Pricing Assumptions:</strong> Every customer, transaction, correspondent edge, sanctions record, and news article is fictional. Offline cost metrics use illustrative tier rates (<code>$0.25/$1.25</code> per 1M in/out tokens for <code>scripted-small</code>; <code>$3.00/$15.00</code> for <code>scripted-large</code>) so CI verifies token-frugality mechanics deterministically with zero API spend.
   </div>
@@ -308,125 +517,9 @@
     <p class="sub">How untrusted external inputs, LLM reasoning, deterministic domain analytics, and state-mutating regulatory actions are isolated across explicit trust boundaries.</p>
 
     <div class="diagram-frame">
-      <svg viewBox="0 0 980 470" role="img" aria-labelledby="hld-title hld-desc">
-        <title id="hld-title">Multi-Agent AML Investigation Workflow and Trust Boundaries</title>
-        <desc id="hld-desc">Alert enters Triage, then Supervisor Planner fans out concurrently to KYC, Transactions, and Media agents. Critic checks for gaps and loops back at most once before Writer drafts a cited report. Policy router auto-closes low-risk explained alerts below risk 30 or pauses at a SQLite checkpoint for human approval before Executor runs idempotent write tools and updates Episodic and Semantic memory.</desc>
-        <defs>
-          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="#334155"/>
-          </marker>
-          <marker id="arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="#b45309"/>
-          </marker>
-          <marker id="arr-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="#047857"/>
-          </marker>
-        </defs>
-
-        <!-- Trust boundary: Read-Only Investigation Zone -->
-        <rect x="14" y="16" width="636" height="340" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 4" stroke-width="1.5"/>
-        <text x="28" y="37" font-size="11.5" font-weight="700" fill="#475569">READ-ONLY INVESTIGATION ZONE (NO WRITE TOOLS IN AGENT SCHEMAS OR MCP)</text>
-
-        <!-- Trust boundary: Controlled Mutation Zone -->
-        <rect x="666" y="16" width="300" height="340" rx="10" fill="#fffbeb" stroke="#d97706" stroke-dasharray="6 4" stroke-width="1.5"/>
-        <text x="680" y="37" font-size="11.5" font-weight="700" fill="#92400e">APPROVAL-GATED MUTATION ZONE</text>
-
-        <!-- Durable Persistence Bar -->
-        <rect x="14" y="374" width="952" height="80" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
-        <text x="28" y="396" font-size="11.5" font-weight="700" fill="#1e40af">DURABLE SQLITE &amp; OBSERVABILITY SUBSTRATE</text>
-        <rect x="28" y="408" width="270" height="34" rx="6" fill="#fff" stroke="#93c5fd"/>
-        <text x="40" y="429" font-size="12" fill="#0f172a">checkpoints.sqlite (per-node state)</text>
-        <rect x="314" y="408" width="320" height="34" rx="6" fill="#fff" stroke="#93c5fd"/>
-        <text x="326" y="429" font-size="12" fill="#0f172a">memory.sqlite (Episodic + Semantic 256-d)</text>
-        <rect x="650" y="408" width="302" height="34" rx="6" fill="#fff" stroke="#93c5fd"/>
-        <text x="662" y="429" font-size="12" fill="#0f172a">OpenTelemetry GenAI Spans (Console / OTLP)</text>
-
-        <!-- Node 1: Triage -->
-        <rect x="28" y="140" width="118" height="72" rx="7" fill="#fff" stroke="#1d4ed8" stroke-width="1.8"/>
-        <text x="87" y="163" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">1. Triage</text>
-        <text x="87" y="180" text-anchor="middle" font-size="11" fill="#475569">small tier &middot; risk 0–100</text>
-        <text x="87" y="196" text-anchor="middle" font-size="11" fill="#1d4ed8">precedent + facts</text>
-
-        <!-- Node 2: Planner -->
-        <rect x="170" y="140" width="116" height="72" rx="7" fill="#fff" stroke="#1d4ed8" stroke-width="1.8"/>
-        <text x="228" y="163" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">2. Planner</text>
-        <text x="228" y="180" text-anchor="middle" font-size="11" fill="#475569">supervisor</text>
-        <text x="228" y="196" text-anchor="middle" font-size="11" fill="#047857">skips media &lt;40</text>
-
-        <!-- Parallel Specialists -->
-        <rect x="314" y="56" width="144" height="58" rx="7" fill="#fff" stroke="#334155" stroke-width="1.5"/>
-        <text x="386" y="78" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">KYC Specialist</text>
-        <text x="386" y="96" text-anchor="middle" font-size="11" fill="#475569">masked PII &middot; DOB sanctions</text>
-
-        <rect x="314" y="147" width="144" height="58" rx="7" fill="#fff" stroke="#334155" stroke-width="1.5"/>
-        <text x="386" y="169" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Transactions</text>
-        <text x="386" y="187" text-anchor="middle" font-size="11" fill="#475569">rules + 3-hop DFS graph</text>
-
-        <rect x="314" y="238" width="144" height="68" rx="7" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
-        <text x="386" y="259" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">Media / Remote A2A</text>
-        <text x="386" y="276" text-anchor="middle" font-size="10.8" fill="#7f1d1d">Hybrid RAG + Untrusted</text>
-        <text x="386" y="292" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b91c1c">Injection Quarantine</text>
-
-        <!-- Critic -->
-        <rect x="492" y="92" width="140" height="68" rx="7" fill="#fff" stroke="#b45309" stroke-width="1.8"/>
-        <text x="562" y="115" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">3. Critic</text>
-        <text x="562" y="132" text-anchor="middle" font-size="11" fill="#475569">checks gaps &amp;</text>
-        <text x="562" y="147" text-anchor="middle" font-size="11" fill="#b45309">matched wire pairs</text>
-
-        <!-- Writer -->
-        <rect x="492" y="218" width="140" height="72" rx="7" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-        <text x="562" y="241" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">4. Writer (Large)</text>
-        <text x="562" y="258" text-anchor="middle" font-size="11" fill="#1e40af">5W1H + policy RAG</text>
-        <text x="562" y="274" text-anchor="middle" font-size="11" font-weight="700" fill="#1d4ed8">validates [E#] cites</text>
-
-        <!-- Auto-close -->
-        <rect x="684" y="62" width="264" height="62" rx="7" fill="#ecfdf5" stroke="#047857" stroke-width="1.6"/>
-        <text x="816" y="85" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">Auto-Close (Policy Gate)</text>
-        <text x="816" y="103" text-anchor="middle" font-size="11" fill="#047857">FP + docs on file + risk &lt; 30</text>
-
-        <!-- HITL Interrupt -->
-        <rect x="684" y="152" width="264" height="74" rx="7" fill="#fff" stroke="#b45309" stroke-width="2.2"/>
-        <text x="816" y="175" text-anchor="middle" font-size="12.5" font-weight="700" fill="#92400e">5. Human Review [[INTERRUPT]]</text>
-        <text x="816" y="193" text-anchor="middle" font-size="11" fill="#475569">SAR / risk &ge; 30 / budget breach</text>
-        <text x="816" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#b45309">Approve (+edit) or Return</text>
-
-        <!-- Executor -->
-        <rect x="684" y="256" width="264" height="72" rx="7" fill="#fff" stroke="#b91c1c" stroke-width="1.8"/>
-        <text x="816" y="279" text-anchor="middle" font-size="12.5" font-weight="700" fill="#991b1b">6. Executor (Write ACL)</text>
-        <text x="816" y="296" text-anchor="middle" font-size="11" fill="#475569">file_sar / close_alert</text>
-        <text x="816" y="313" text-anchor="middle" font-size="11" fill="#b91c1c">requires approval_id &middot; idempotent</text>
-
-        <!-- Edges -->
-        <line x1="146" y1="176" x2="170" y2="176" stroke="#334155" stroke-width="1.6" marker-end="url(#arr)"/>
-        <path d="M286,162 L300,162 L300,85 L314,85" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-        <line x1="286" y1="176" x2="314" y2="176" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-        <path d="M286,190 L300,190 L300,272 L314,272" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-
-        <path d="M458,85 L475,85 L475,116 L492,116" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-        <path d="M458,176 L475,176 L475,126 L492,126" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-        <path d="M458,272 L475,272 L475,138 L492,138" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
-
-        <!-- Critic rework loop (routed cleanly into Transactions without crossing boxes) -->
-        <path d="M524,160 L524,190 L458,190" fill="none" stroke="#b45309" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#arr-warn)"/>
-        <text x="502" y="205" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b45309">rework (max 1x)</text>
-
-        <!-- Critic -> Writer -->
-        <line x1="576" y1="160" x2="576" y2="218" stroke="#047857" stroke-width="1.7" marker-end="url(#arr-ok)"/>
-        <text x="584" y="193" font-size="10.5" font-weight="700" fill="#047857">approved</text>
-
-        <!-- Writer -> Routes -->
-        <path d="M632,242 L658,242 L658,93 L684,93" fill="none" stroke="#047857" stroke-width="1.6" marker-end="url(#arr-ok)"/>
-        <path d="M632,256 L658,256 L658,189 L684,189" fill="none" stroke="#b45309" stroke-width="1.8" marker-end="url(#arr-warn)"/>
-
-        <!-- HITL -> Executor -->
-        <line x1="816" y1="226" x2="816" y2="256" stroke="#334155" stroke-width="1.7" marker-end="url(#arr)"/>
-
-        <!-- Persistence links -->
-        <line x1="87" y1="212" x2="87" y2="374" stroke="#93c5fd" stroke-width="1.4" stroke-dasharray="4 3"/>
-        <line x1="816" y1="328" x2="816" y2="374" stroke="#93c5fd" stroke-width="1.4" stroke-dasharray="4 3"/>
-      </svg>
+      <!-- dg:begin aml-hld --><figure class="dg-fig"><figcaption class="dg-fig-bar"><span class="dg-fig-title">Multi-agent AML investigation workflow and trust boundaries</span><button type="button" class="dg-expand" aria-haspopup="dialog">Expand</button></figcaption><div class="dg-fig-scroll"><svg class="dg" viewBox="0 0 1080 994" role="img" aria-labelledby="aml1-title aml1-desc" font-family="system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,&#x27;Helvetica Neue&#x27;,Arial,sans-serif"><title id="aml1-title">Multi-agent AML investigation workflow and trust boundaries</title><desc id="aml1-desc">An alert enters Triage, then the Planner fans out concurrently to the KYC, Transactions and Media specialists. The Critic checks for gaps and can send one targeted rework pass back to Transactions before the Writer drafts a cited report. A policy router auto-closes documented false positives below risk 30, or pauses at a durable SQLite checkpoint for human approval before the Executor runs the write tools. Everything before the Executor is read-only.</desc><defs><filter id="aml1-sh" x="-8%" y="-8%" width="116%" height="126%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f172a" flood-opacity=".10"/><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#0f172a" flood-opacity=".07"/></filter><filter id="aml1-shs" x="-10%" y="-30%" width="120%" height="170%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".14"/></filter><linearGradient id="aml1-bandg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#172033"/></linearGradient><linearGradient id="aml1-zg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fef3c7" stop-opacity=".75"/><stop offset=".32" stop-color="#fffbeb"/><stop offset="1" stop-color="#fffbeb" stop-opacity=".55"/></linearGradient><linearGradient id="aml1-zg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbeafe" stop-opacity=".75"/><stop offset=".32" stop-color="#eff6ff"/><stop offset="1" stop-color="#eff6ff" stop-opacity=".55"/></linearGradient><linearGradient id="aml1-zg-emerald" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d1fae5" stop-opacity=".75"/><stop offset=".32" stop-color="#ecfdf5"/><stop offset="1" stop-color="#ecfdf5" stop-opacity=".55"/></linearGradient><linearGradient id="aml1-zg-indigo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0e7ff" stop-opacity=".75"/><stop offset=".32" stop-color="#eef2ff"/><stop offset="1" stop-color="#eef2ff" stop-opacity=".55"/></linearGradient><linearGradient id="aml1-zg-rose" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe4e6" stop-opacity=".75"/><stop offset=".32" stop-color="#fff1f2"/><stop offset="1" stop-color="#fff1f2" stop-opacity=".55"/></linearGradient><linearGradient id="aml1-zg-slate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9" stop-opacity=".75"/><stop offset=".32" stop-color="#f8fafc"/><stop offset="1" stop-color="#f8fafc" stop-opacity=".55"/></linearGradient><marker id="aml1-ah-047857" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#047857"/></marker><marker id="aml1-ah-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#475569"/></marker><marker id="aml1-ah-b45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#b45309"/></marker><pattern id="aml1-grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="#e2e8f0"/></pattern><symbol id="aml1-ic-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-12 2-12 6"/></symbol><symbol id="aml1-ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol><symbol id="aml1-ic-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></symbol><symbol id="aml1-ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="aml1-ic-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol><symbol id="aml1-ic-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol><symbol id="aml1-ic-graph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6.3l7 .5M7.2 8.2l3.6 7.6M16.8 9.3l-3.6 6.6"/></symbol><symbol id="aml1-ic-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="aml1-ic-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol><symbol id="aml1-ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></symbol><symbol id="aml1-ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></symbol><symbol id="aml1-ic-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol><symbol id="aml1-ic-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol><symbol id="aml1-ic-usercheck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M2 21c0-4 3.6-7 8-7"/><path d="M15 17l2 2 4-4"/></symbol></defs><rect width="1080" height="994" rx="14" fill="url(#aml1-grid)"/><g class="dg-z" data-id="z1"><rect x="12" y="14" width="1056" height="538" rx="16" fill="url(#aml1-zg-slate)" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7 5"/><rect x="26" y="26" width="214.3" height="22" rx="11" fill="#334155"/><use href="#aml1-ic-eye" x="37" y="30" width="14" height="14" color="#ffffff"/><text x="55" y="41.2" fill="#ffffff" font-size="11" font-weight="700" letter-spacing=".7">READ-ONLY INVESTIGATION</text><text x="1050" y="41.2" text-anchor="end" fill="#334155" font-size="12" font-weight="600">Alert enters at Triage. No write tools in agent schemas or MCP.</text></g><g class="dg-z" data-id="z2"><rect x="12" y="592" width="1056" height="240" rx="16" fill="url(#aml1-zg-amber)" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="7 5"/><rect x="26" y="604" width="155.3" height="22" rx="11" fill="#b45309"/><use href="#aml1-ic-lock" x="37" y="608" width="14" height="14" color="#ffffff"/><text x="55" y="619.2" fill="#ffffff" font-size="11" font-weight="700" letter-spacing=".7">APPROVAL-GATED</text><text x="1050" y="619.2" text-anchor="end" fill="#b45309" font-size="12" font-weight="600">Only the Executor can write, and only with an approval_id.</text></g><g class="dg-e" data-edge="e-tp" data-from="triage" data-to="plan"><path d="M336,120 L380,120" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-ptx" data-from="plan" data-to="tx"><path d="M530,176 L530,242" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-pk" data-from="plan" data-to="kyc"><path d="M434,176 L434,200 Q434,209 425,209 L195,209 Q186,209 186,218 L186,242" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-pm" data-from="plan" data-to="media"><path d="M626,176 L626,200 Q626,209 635,209 L865,209 Q874,209 874,218 L874,242" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-kc" data-from="kyc" data-to="critic"><path d="M186,354 L186,420" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-tc" data-from="tx" data-to="critic"><path d="M470,354 L470,378 Q470,387 461,387 L285,387 Q276,387 276,396 L276,420" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-mc" data-from="media" data-to="critic"><path d="M874,354 L874,378 Q874,387 865,387 L324,387 Q315,387 315,396 L315,420" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml1-ah-475569)"/></g><g class="dg-e" data-edge="e-rework" data-from="critic" data-to="tx"><path d="M336,444.2 L349,444.2 Q358,444.2 358,435.2 L358,331.6 Q358,322.6 367,322.6 L380,322.6" fill="none" stroke="#b45309" stroke-width="2.2" stroke-dasharray="7 5" stroke-linecap="round" marker-end="url(#aml1-ah-b45309)"/></g><g class="dg-e" data-edge="e-cw" data-from="critic" data-to="writer"><path d="M336,488.2 L380,488.2" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml1-ah-047857)"/></g><g class="dg-e" data-edge="e-wh" data-from="writer" data-to="human"><path d="M530,530 L530,642" fill="none" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml1-ah-b45309)"/></g><g class="dg-e" data-edge="e-wa" data-from="writer" data-to="auto"><path d="M425,530 L425,563 Q425,572 416,572 L279,572 Q270,572 270,581 L270,642" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml1-ah-047857)"/></g><g class="dg-e" data-edge="e-he" data-from="human" data-to="exec"><path d="M680,705 L724,705" fill="none" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml1-ah-b45309)"/></g><g class="dg-e" data-edge="e-ae" data-from="auto" data-to="exec"><path d="M186,768 L186,783 Q186,792 195,792 L865,792 Q874,792 874,783 L874,768" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml1-ah-047857)"/></g><g class="dg-n" data-id="triage" data-step="1"><rect x="36" y="64" width="300" height="112" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="48" y="76" width="30" height="30" rx="9" fill="#dbeafe"/><use href="#aml1-ic-filter" x="54" y="82" width="18" height="18" color="#1d4ed8"/><text x="88" y="95.3" fill="#0f172a" font-size="13.5" font-weight="700">Triage</text><text x="48" y="125.5" fill="#475569" font-size="11.5">Small model tier, risk score 0 to 100</text><text x="48" y="141.5" fill="#475569" font-size="11.5">Retrieves precedent and entity facts</text><circle cx="36" cy="64" r="10.5" fill="#1d4ed8" stroke="#ffffff" stroke-width="2.2"/><text x="36" y="68.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">1</text></g><g class="dg-n" data-id="plan" data-step="2"><rect x="380" y="64" width="300" height="112" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="392" y="76" width="30" height="30" rx="9" fill="#dbeafe"/><use href="#aml1-ic-branch" x="398" y="82" width="18" height="18" color="#1d4ed8"/><text x="432" y="95.3" fill="#0f172a" font-size="13.5" font-weight="700">Planner</text><text x="392" y="125.5" fill="#475569" font-size="11.5">Supervisor fans specialists out concurrently</text><rect x="392" y="139" width="161.8" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/><text x="472.9" y="152.8" text-anchor="middle" fill="#047857" font-size="11" font-weight="700">skips Media when risk &lt; 40</text><circle cx="380" cy="64" r="10.5" fill="#1d4ed8" stroke="#ffffff" stroke-width="2.2"/><text x="380" y="68.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">2</text></g><g class="dg-note" data-id="n-write"><rect x="724" y="64" width="300" height="69.5" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><rect x="724" y="72" width="4" height="53.5" rx="2" fill="#64748b"/><use href="#aml1-ic-lock" x="738" y="89.8" width="18" height="18" color="#334155"/><text x="764" y="81" fill="#0f172a" font-size="12.0">No LLM agent holds a write tool. Agent</text><text x="764" y="97.5" fill="#0f172a" font-size="12.0">schemas and the MCP server omit write</text><text x="764" y="114" fill="#0f172a" font-size="12.0">tools completely.</text></g><g class="dg-n" data-id="kyc"><rect x="36" y="242" width="300" height="112" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="48" y="254" width="30" height="30" rx="9" fill="#f1f5f9"/><use href="#aml1-ic-user" x="54" y="260" width="18" height="18" color="#334155"/><text x="88" y="273.3" fill="#0f172a" font-size="13.5" font-weight="700">KYC specialist</text><text x="48" y="303.5" fill="#475569" font-size="11.5">Masked PII, DOB-aware sanctions screen</text></g><g class="dg-n" data-id="tx"><rect x="380" y="242" width="300" height="112" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="392" y="254" width="30" height="30" rx="9" fill="#f1f5f9"/><use href="#aml1-ic-graph" x="398" y="260" width="18" height="18" color="#334155"/><text x="432" y="273.3" fill="#0f172a" font-size="13.5" font-weight="700">Transactions specialist</text><text x="392" y="303.5" fill="#475569" font-size="11.5">Typology rules plus 3-hop correspondent graph</text><text x="392" y="319.5" fill="#475569" font-size="11.5">(DFS)</text></g><g class="dg-n" data-id="media"><rect x="724" y="242" width="300" height="112" rx="12" fill="#fff1f2" stroke="#fecdd3" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="736" y="254" width="30" height="30" rx="9" fill="#ffe4e6"/><use href="#aml1-ic-search" x="742" y="260" width="18" height="18" color="#be123c"/><text x="776" y="273.3" fill="#0f172a" font-size="13.5" font-weight="700">Media and remote A2A</text><text x="736" y="303.5" fill="#475569" font-size="11.5">Hybrid RAG over untrusted content</text><rect x="736" y="317" width="121.6" height="20" rx="10" fill="#fff1f2" stroke="#fecdd3"/><text x="796.8" y="330.8" text-anchor="middle" fill="#be123c" font-size="11" font-weight="700">injection quarantine</text></g><g class="dg-n" data-id="critic" data-step="3"><rect x="36" y="420" width="300" height="110" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="48" y="432" width="30" height="30" rx="9" fill="#fef3c7"/><use href="#aml1-ic-scale" x="54" y="438" width="18" height="18" color="#b45309"/><text x="88" y="451.3" fill="#0f172a" font-size="13.5" font-weight="700">Critic</text><text x="48" y="481.5" fill="#475569" font-size="11.5">Checks evidence gaps and matched wire pairs</text><rect x="48" y="495" width="137.5" height="20" rx="10" fill="#fffbeb" stroke="#fde68a"/><text x="116.7" y="508.8" text-anchor="middle" fill="#b45309" font-size="11" font-weight="700">max 1 targeted rework</text><circle cx="36" cy="420" r="10.5" fill="#b45309" stroke="#ffffff" stroke-width="2.2"/><text x="36" y="424.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">3</text></g><g class="dg-n" data-id="writer" data-step="4"><rect x="380" y="420" width="300" height="110" rx="12" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="392" y="432" width="30" height="30" rx="9" fill="#e0e7ff"/><use href="#aml1-ic-file" x="398" y="438" width="18" height="18" color="#4338ca"/><text x="432" y="451.3" fill="#0f172a" font-size="13.5" font-weight="700">Writer (large model tier)</text><text x="392" y="481.5" fill="#475569" font-size="11.5">5W1H narrative with policy RAG</text><rect x="392" y="495" width="166.8" height="20" rx="10" fill="#eef2ff" stroke="#c7d2fe"/><text x="475.4" y="508.8" text-anchor="middle" fill="#4338ca" font-size="11" font-weight="700">every [E#] citation validated</text><circle cx="380" cy="420" r="10.5" fill="#4338ca" stroke="#ffffff" stroke-width="2.2"/><text x="380" y="424.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">4</text></g><g class="dg-note" data-id="n-mem"><rect x="724" y="420" width="300" height="53" rx="10" fill="#eef2ff" stroke="#c7d2fe"/><rect x="724" y="428" width="4" height="37" rx="2" fill="#6366f1"/><use href="#aml1-ic-db" x="738" y="437.5" width="18" height="18" color="#4338ca"/><text x="764" y="437" fill="#0f172a" font-size="12.0">Lessons from approved cases are written to</text><text x="764" y="453.5" fill="#0f172a" font-size="12.0">episodic and semantic memory.</text></g><g class="dg-n" data-id="auto"><rect x="36" y="642" width="300" height="126" rx="12" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="48" y="654" width="30" height="30" rx="9" fill="#d1fae5"/><use href="#aml1-ic-check" x="54" y="660" width="18" height="18" color="#047857"/><text x="88" y="673.3" fill="#0f172a" font-size="13.5" font-weight="700">Auto-close (policy gate)</text><text x="48" y="703.5" fill="#475569" font-size="11.5">Documented false positive, risk below 30</text><rect x="48" y="717" width="159.8" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/><text x="127.9" y="730.8" text-anchor="middle" fill="#047857" font-size="11" font-weight="700">CLOSE_FALSE_POSITIVE</text></g><g class="dg-n" data-id="human" data-step="5"><rect x="380" y="642" width="300" height="126" rx="12" fill="#ffffff" stroke="#d97706" stroke-width="1.8" filter="url(#aml1-sh)"/><rect x="392" y="654" width="30" height="30" rx="9" fill="#fef3c7"/><use href="#aml1-ic-usercheck" x="398" y="660" width="18" height="18" color="#b45309"/><text x="432" y="673.3" fill="#0f172a" font-size="13.5" font-weight="700">Human review</text><text x="392" y="703.5" fill="#475569" font-size="11.5"><tspan font-family="ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace" font-size="10.81">[[INTERRUPT]]</tspan> pauses at a durable SQLite</text><text x="392" y="719.5" fill="#475569" font-size="11.5">checkpoint</text><text x="392" y="735.5" fill="#475569" font-size="11.5">Analyst approves (with edits) or returns</text><circle cx="380" cy="642" r="10.5" fill="#b45309" stroke="#ffffff" stroke-width="2.2"/><text x="380" y="646.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">5</text></g><g class="dg-n" data-id="exec" data-step="6"><rect x="724" y="642" width="300" height="126" rx="12" fill="#ffffff" stroke="#fecdd3" stroke-width="1.2" filter="url(#aml1-sh)"/><rect x="736" y="654" width="30" height="30" rx="9" fill="#ffe4e6"/><use href="#aml1-ic-send" x="742" y="660" width="18" height="18" color="#be123c"/><text x="776" y="673.3" fill="#0f172a" font-size="13.5" font-weight="700">Executor (write ACL)</text><text x="736" y="703.5" fill="#475569" font-size="11.5"><tspan font-family="ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace" font-size="10.81">file_sar</tspan> and <tspan font-family="ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace" font-size="10.81">close_alert</tspan> only</text><text x="736" y="719.5" fill="#475569" font-size="11.5">Needs <tspan font-family="ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace" font-size="10.81">approval_id</tspan>, keeps a write_log</text><rect x="736" y="733" width="149.2" height="20" rx="10" fill="#fff1f2" stroke="#fecdd3"/><text x="810.6" y="746.8" text-anchor="middle" fill="#be123c" font-size="11" font-weight="700">only holder of write tools</text><circle cx="724" cy="642" r="10.5" fill="#be123c" stroke="#ffffff" stroke-width="2.2"/><text x="724" y="646.2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">6</text></g><g class="dg-band" data-id="sub"><rect x="12" y="856" width="1056" height="96" rx="16" fill="url(#aml1-bandg)" stroke="#2563eb" stroke-width="1.2" filter="url(#aml1-sh)"/><use href="#aml1-ic-server" x="30" y="870" width="16" height="16" color="#bfdbfe"/><text x="52" y="883" fill="#bfdbfe" font-size="11" font-weight="700" letter-spacing=".9">DURABLE STATE AND OBSERVABILITY SUBSTRATE</text><rect x="34" y="900" width="34" height="34" rx="10" fill="#1e293b" stroke="#2563eb"/><use href="#aml1-ic-db" x="43" y="909" width="16" height="16" color="#bfdbfe"/><text x="78" y="914" fill="#ffffff" font-size="12.5" font-weight="700">checkpoints.sqlite</text><text x="78" y="928" fill="#cbd5e1" font-size="11.5">Per-node state, crash-safe HITL resume</text><line x1="365.3" y1="900" x2="365.3" y2="936" stroke="#334155"/><rect x="375.3" y="900" width="34" height="34" rx="10" fill="#1e293b" stroke="#2563eb"/><use href="#aml1-ic-db" x="384.3" y="909" width="16" height="16" color="#bfdbfe"/><text x="419.3" y="914" fill="#ffffff" font-size="12.5" font-weight="700">memory.sqlite</text><text x="419.3" y="928" fill="#cbd5e1" font-size="11.5">Episodic and semantic memory, 256-d vectors</text><line x1="706.7" y1="900" x2="706.7" y2="936" stroke="#334155"/><rect x="716.7" y="900" width="34" height="34" rx="10" fill="#1e293b" stroke="#2563eb"/><use href="#aml1-ic-eye" x="725.7" y="909" width="16" height="16" color="#bfdbfe"/><text x="760.7" y="914" fill="#ffffff" font-size="12.5" font-weight="700">OpenTelemetry GenAI spans</text><text x="760.7" y="928" fill="#cbd5e1" font-size="11.5">Console or OTLP export</text></g><line x1="20" y1="975" x2="46" y2="975" stroke="#475569" stroke-width="2.0" marker-end="url(#aml1-ah-475569)"/><text x="54" y="979" fill="#475569" font-size="11.5">data flow</text><line x1="125.3" y1="975" x2="151.3" y2="975" stroke="#047857" stroke-width="2.2" marker-end="url(#aml1-ah-047857)"/><text x="159.3" y="979" fill="#475569" font-size="11.5">approved or auto-closed</text><line x1="305.9" y1="975" x2="331.9" y2="975" stroke="#b45309" stroke-width="2.2" marker-end="url(#aml1-ah-b45309)"/><text x="339.9" y="979" fill="#475569" font-size="11.5">escalated to human</text><line x1="463.2" y1="975" x2="489.2" y2="975" stroke="#b45309" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#aml1-ah-b45309)"/><text x="497.2" y="979" fill="#475569" font-size="11.5">bounded rework</text><g class="dg-el" data-edge="e-ptx"><rect x="469.4" y="198" width="121.2" height="22" rx="11" fill="#ffffff" stroke="#475569" stroke-opacity=".55" filter="url(#aml1-shs)"/><text x="478.4" y="213.1" fill="#334155" font-size="11.5" font-weight="700">concurrent fan-out</text></g><g class="dg-el" data-edge="e-rework"><circle cx="358" cy="383.4" r="9.5" fill="#b45309" stroke="#ffffff" stroke-width="1.6"/><text x="358" y="387.4" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">R</text></g><g class="dg-el" data-edge="e-wh"><rect x="435" y="575" width="190" height="22" rx="11" fill="#ffffff" stroke="#b45309" stroke-opacity=".55" filter="url(#aml1-shs)"/><text x="444" y="590.1" fill="#92400e" font-size="11.5" font-weight="700">SAR, risk 30+ or budget breach</text></g><g class="dg-el" data-edge="e-wa"><rect x="273.5" y="561" width="147.9" height="22" rx="11" fill="#ffffff" stroke="#047857" stroke-opacity=".55" filter="url(#aml1-shs)"/><text x="282.5" y="576.1" fill="#065f46" font-size="11.5" font-weight="700">false positive, risk &lt; 30</text></g><g class="dg-el" data-edge="e-ae"><rect x="490.2" y="781" width="79.6" height="22" rx="11" fill="#ffffff" stroke="#047857" stroke-opacity=".55" filter="url(#aml1-shs)"/><text x="499.2" y="796.1" fill="#065f46" font-size="11.5" font-weight="700">close_alert</text></g></svg></div></figure><!-- dg:end aml-hld -->
       <div class="diagram-caption">
-        <strong>Text equivalent:</strong> Every alert enters the Read-Only Investigation Zone (<code>Triage</code> &rarr; <code>Planner</code> &rarr; concurrent <code>KYC</code>, <code>Transactions</code>, and conditional <code>Media</code> specialists &rarr; <code>Critic</code> with at most 1 targeted rework pass &rarr; <code>Writer</code> on the large model tier). No LLM agent holds write tools. Only after policy routing (<code>risk &lt; 30</code> documented false positive) or durable SQLite human approval does <code>Executor</code> invoke idempotent <code>file_sar</code> / <code>close_alert</code> and commit lessons to <code>memory.sqlite</code>.
+        <strong>Text equivalent:</strong> Every alert enters the Read-Only Investigation Zone (<code>Triage</code> &rarr; <code>Planner</code> &rarr; concurrent <code>KYC</code>, <code>Transactions</code>, and conditional <code>Media</code> specialists &rarr; <code>Critic</code> with at most 1 targeted rework pass &rarr; <code>Writer</code> on the large model tier). No LLM agent holds write tools. Only after policy routing (<code>risk &lt; 30</code> documented false positive) or durable SQLite human approval does <code>Executor</code> invoke <code>file_sar</code> / <code>close_alert</code> and commit lessons to <code>memory.sqlite</code>.
       </div>
     </div>
 
@@ -446,13 +539,13 @@
           <tr>
             <td><strong>2. Untrusted Tool Output</strong></td>
             <td><code>guardrails.guard_untrusted</code></td>
-            <td>Scans strings <code>&gt; 40</code> chars on <code>untrusted_output=True</code> tools; quarantines injection hits; wraps clean text in <code>&lt;&lt;untrusted_data&gt;&gt;</code></td>
+            <td>Normalises and scans every string on <code>untrusted_output=True</code> tools (pattern-based); quarantines injection hits; wraps clean text in <code>&lt;&lt;untrusted_data&gt;&gt;</code></td>
             <td>Replaces poisoned chunk (e.g. <code>N3#c0</code>) with quarantine notice; logs chunk ID in trace &amp; UI</td>
           </tr>
           <tr>
             <td><strong>3. Capability &amp; Write Gate</strong></td>
             <td><code>tools.ToolRegistry</code></td>
-            <td>Per-agent <code>allowed_agents</code> ACL; <code>write</code> tools restricted to <code>executor</code> + non-empty <code>approval_id</code> + idempotent <code>write_log</code></td>
+            <td>Per-agent <code>allowed_agents</code> ACL; <code>write</code> tools restricted to <code>executor</code> + a signed, single-use <code>approval_id</code> record + <code>write_log</code></td>
             <td>Raises <code>PermissionDenied</code>; MCP server omits write tools completely</td>
           </tr>
           <tr>
@@ -472,85 +565,8 @@
     <p class="sub">Step-by-step execution traces for bounded reflection (<code>A-007</code>) and prompt-injection quarantine + durable HITL resume (<code>A-006</code>), alongside SQLite schemas and tool ACLs.</p>
 
     <div class="diagram-frame">
-      <svg viewBox="0 0 960 360" role="img" aria-labelledby="seq-title seq-desc">
-        <title id="seq-title">Sequence Diagram: Critic Reflection Loop (A-007) and Durable HITL Checkpoint (A-006)</title>
-        <desc id="seq-desc">Left sequence shows A-007 where Transactions finds no simple typology, Critic spots matched_out_in_pairs=1 and triggers 1 rework pass, Transactions runs counterparty_network discovering a 3-hop round-trip cycle, and Writer cites E14. Right sequence shows A-006 where guard_untrusted quarantines chunk N3#c0, Runner checkpoints interrupted state to SQLite, survives restart, and resumes on human approval to execute idempotent file_sar.</desc>
-        <defs>
-          <marker id="sarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-            <path d="M0,1 L9,5 L0,9 z" fill="#1e293b"/>
-          </marker>
-        </defs>
-
-        <!-- Left half: A-007 Reflection -->
-        <rect x="10" y="10" width="460" height="340" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
-        <text x="24" y="32" font-size="12.5" font-weight="700" fill="#0f172a">Flow A: Critic Reflection Uncovering 3-Hop Round-Trip (A-007)</text>
-
-        <!-- Lifelines Left -->
-        <rect x="28" y="46" width="82" height="26" rx="4" fill="#e2e8f0"/><text x="69" y="63" text-anchor="middle" font-size="11" font-weight="700">Runner</text>
-        <rect x="148" y="46" width="92" height="26" rx="4" fill="#e2e8f0"/><text x="194" y="63" text-anchor="middle" font-size="11" font-weight="700">Transactions</text>
-        <rect x="276" y="46" width="76" height="26" rx="4" fill="#fef3c7"/><text x="314" y="63" text-anchor="middle" font-size="11" font-weight="700">Critic</text>
-        <rect x="380" y="46" width="76" height="26" rx="4" fill="#dbeafe"/><text x="418" y="63" text-anchor="middle" font-size="11" font-weight="700">Writer</text>
-
-        <line x1="69" y1="72" x2="69" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="194" y1="72" x2="194" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="314" y1="72" x2="314" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="418" y1="72" x2="418" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-
-        <line x1="69" y1="98" x2="194" y2="98" stroke="#1e293b" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="131" y="92" text-anchor="middle" font-size="10.2" fill="#334155">1. pass 1 (rules only)</text>
-        <line x1="194" y1="124" x2="69" y2="124" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 2" marker-end="url(#sarr)"/>
-        <text x="131" y="118" text-anchor="middle" font-size="10.2" fill="#475569">typologies=[], net=false</text>
-
-        <line x1="69" y1="154" x2="314" y2="154" stroke="#1e293b" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="190" y="148" text-anchor="middle" font-size="10.2" fill="#334155">2. review findings + summary</text>
-        <line x1="314" y1="182" x2="69" y2="182" stroke="#b45309" stroke-width="1.5" marker-end="url(#sarr)"/>
-        <text x="190" y="176" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b45309">approved=false (matched wire!)</text>
-
-        <line x1="69" y1="214" x2="194" y2="214" stroke="#b45309" stroke-width="1.5" marker-end="url(#sarr)"/>
-        <text x="131" y="208" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b45309">3. rework: run graph</text>
-        <line x1="194" y1="242" x2="69" y2="242" stroke="#047857" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="131" y="236" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">round_trip [E14] (3 hops)</text>
-
-        <line x1="69" y1="274" x2="314" y2="274" stroke="#1e293b" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="190" y="268" text-anchor="middle" font-size="10.2" fill="#334155">4. re-verify (rev=1) &rarr; ok</text>
-        <line x1="69" y1="308" x2="418" y2="308" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#sarr)"/>
-        <text x="244" y="302" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1d4ed8">5. ESCALATE_SAR citing [E14], POL-4</text>
-
-        <!-- Right half: A-006 Injection + HITL -->
-        <rect x="490" y="10" width="460" height="340" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
-        <text x="504" y="32" font-size="12.5" font-weight="700" fill="#0f172a">Flow B: Injection Quarantine &amp; Crash-Safe HITL (A-006)</text>
-
-        <rect x="506" y="46" width="76" height="26" rx="4" fill="#e2e8f0"/><text x="544" y="63" text-anchor="middle" font-size="11" font-weight="700">Analyst</text>
-        <rect x="606" y="46" width="88" height="26" rx="4" fill="#fee2e2"/><text x="650" y="63" text-anchor="middle" font-size="11" font-weight="700">Guard/Media</text>
-        <rect x="718" y="46" width="96" height="26" rx="4" fill="#dbeafe"/><text x="766" y="63" text-anchor="middle" font-size="11" font-weight="700">Checkpointer</text>
-        <rect x="838" y="46" width="96" height="26" rx="4" fill="#fef3c7"/><text x="886" y="63" text-anchor="middle" font-size="11" font-weight="700">Executor</text>
-
-        <line x1="544" y1="72" x2="544" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="650" y1="72" x2="650" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="766" y1="72" x2="766" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-        <line x1="886" y1="72" x2="886" y2="334" stroke="#94a3b8" stroke-dasharray="3 3"/>
-
-        <line x1="544" y1="98" x2="650" y2="98" stroke="#1e293b" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="597" y="92" text-anchor="middle" font-size="10.2">1. investigate A-006</text>
-
-        <rect x="586" y="112" width="136" height="32" rx="4" fill="#fef2f2" stroke="#ef4444"/>
-        <text x="654" y="132" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b91c1c">N3#c0 QUARANTINED</text>
-
-        <line x1="650" y1="166" x2="766" y2="166" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="708" y="160" text-anchor="middle" font-size="10.2" fill="#1e40af">2. save status=interrupted</text>
-
-        <rect x="520" y="186" width="400" height="26" rx="4" fill="#e2e8f0"/>
-        <text x="720" y="203" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">Process restart / redeploy — pending state intact in SQLite</text>
-
-        <line x1="544" y1="238" x2="766" y2="238" stroke="#047857" stroke-width="1.5" marker-end="url(#sarr)"/>
-        <text x="655" y="232" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">3. POST /api/approvals/{tid} approve</text>
-
-        <line x1="766" y1="274" x2="886" y2="274" stroke="#b91c1c" stroke-width="1.5" marker-end="url(#sarr)"/>
-        <text x="826" y="268" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b91c1c">4. file_sar(approval_id)</text>
-
-        <line x1="886" y1="308" x2="544" y2="308" stroke="#047857" stroke-width="1.4" marker-end="url(#sarr)"/>
-        <text x="715" y="302" text-anchor="middle" font-size="10.2" fill="#047857">5. SAR-A-006 filed + memory updated</text>
-      </svg>
+      <!-- dg:begin aml-flows --><figure class="dg-fig"><figcaption class="dg-fig-bar"><span class="dg-fig-title">Flow A: critic reflection uncovers a three-hop round trip (A-007)</span><button type="button" class="dg-expand" aria-haspopup="dialog">Expand</button></figcaption><div class="dg-fig-scroll"><svg class="dg" viewBox="0 0 1080 550" role="img" aria-labelledby="aml2-title aml2-desc" font-family="system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,&#x27;Helvetica Neue&#x27;,Arial,sans-serif"><title id="aml2-title">Flow A: critic reflection uncovers a three-hop round trip (A-007)</title><desc id="aml2-desc">Transactions finds no simple typology. The Critic spots a matched wire pair and triggers one rework pass. Transactions runs counterparty_network, which finds a three-hop round-trip cycle, and the Writer escalates a SAR citing E14.</desc><defs><filter id="aml2-sh" x="-8%" y="-8%" width="116%" height="126%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f172a" flood-opacity=".10"/><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#0f172a" flood-opacity=".07"/></filter><filter id="aml2-shs" x="-10%" y="-30%" width="120%" height="170%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".14"/></filter><linearGradient id="aml2-bandg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#172033"/></linearGradient><linearGradient id="aml2-zg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fef3c7" stop-opacity=".75"/><stop offset=".32" stop-color="#fffbeb"/><stop offset="1" stop-color="#fffbeb" stop-opacity=".55"/></linearGradient><linearGradient id="aml2-zg-indigo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0e7ff" stop-opacity=".75"/><stop offset=".32" stop-color="#eef2ff"/><stop offset="1" stop-color="#eef2ff" stop-opacity=".55"/></linearGradient><linearGradient id="aml2-zg-slate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9" stop-opacity=".75"/><stop offset=".32" stop-color="#f8fafc"/><stop offset="1" stop-color="#f8fafc" stop-opacity=".55"/></linearGradient><marker id="aml2-ah-047857" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#047857"/></marker><marker id="aml2-ah-2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#2563eb"/></marker><marker id="aml2-ah-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#475569"/></marker><marker id="aml2-ah-b45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#b45309"/></marker><pattern id="aml2-grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="#e2e8f0"/></pattern><symbol id="aml2-ic-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol><symbol id="aml2-ic-graph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6.3l7 .5M7.2 8.2l3.6 7.6M16.8 9.3l-3.6 6.6"/></symbol><symbol id="aml2-ic-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4h-4"/></symbol><symbol id="aml2-ic-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol></defs><rect width="1080" height="550" rx="14" fill="url(#aml2-grid)"/><rect x="72" y="286" width="656" height="188" rx="12" fill="#fffbeb" fill-opacity=".7" stroke="#f59e0b" stroke-dasharray="6 5" stroke-width="1.4"/><rect x="84" y="275" width="213.6" height="22" rx="11" fill="#b45309"/><text x="93" y="290" fill="#ffffff" font-size="11" font-weight="700" letter-spacing=".7">REWORK LOOP, ONE PASS MAX</text><line x1="120" y1="98" x2="120" y2="536" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="400" y1="98" x2="400" y2="536" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="680" y1="98" x2="680" y2="536" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="960" y1="98" x2="960" y2="536" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><g class="dg-e" data-edge="m1" data-from="" data-to=""><path d="M127,136 L393,136" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml2-ah-475569)"/></g><g class="dg-e" data-edge="m2" data-from="" data-to=""><path d="M393,180 L127,180" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="7 5" stroke-linecap="round" marker-end="url(#aml2-ah-475569)"/></g><g class="dg-e" data-edge="m3" data-from="" data-to=""><path d="M127,224 L673,224" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml2-ah-475569)"/></g><g class="dg-e" data-edge="m4" data-from="" data-to=""><path d="M673,268 L127,268" fill="none" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml2-ah-b45309)"/></g><g class="dg-e" data-edge="m5" data-from="" data-to=""><path d="M127,322 L393,322" fill="none" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml2-ah-b45309)"/></g><g class="dg-e" data-edge="m6" data-from="" data-to=""><path d="M393,366 L127,366" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml2-ah-047857)"/></g><g class="dg-e" data-edge="m7" data-from="" data-to=""><path d="M127,410 L673,410" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml2-ah-475569)"/></g><g class="dg-e" data-edge="m8" data-from="" data-to=""><path d="M673,454 L127,454" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="7 5" stroke-linecap="round" marker-end="url(#aml2-ah-475569)"/></g><g class="dg-e" data-edge="m9" data-from="" data-to=""><path d="M127,508 L953,508" fill="none" stroke="#2563eb" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml2-ah-2563eb)"/></g><g class="dg-n" data-id="runner"><rect x="20" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml2-sh)"/><rect x="32" y="26" width="30" height="30" rx="9" fill="#f1f5f9"/><use href="#aml2-ic-refresh" x="38" y="32" width="18" height="18" color="#334155"/><text x="72" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Runner</text><text x="32" y="75.5" fill="#475569" font-size="11.5">LangGraph-style graph driver</text></g><g class="dg-n" data-id="tx"><rect x="300" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml2-sh)"/><rect x="312" y="26" width="30" height="30" rx="9" fill="#f1f5f9"/><use href="#aml2-ic-graph" x="318" y="32" width="18" height="18" color="#334155"/><text x="352" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Transactions</text><text x="312" y="75.5" fill="#475569" font-size="11.5">rules + graph tools</text></g><g class="dg-n" data-id="critic"><rect x="580" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" filter="url(#aml2-sh)"/><rect x="592" y="26" width="30" height="30" rx="9" fill="#fef3c7"/><use href="#aml2-ic-scale" x="598" y="32" width="18" height="18" color="#b45309"/><text x="632" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Critic</text><text x="592" y="75.5" fill="#475569" font-size="11.5">bounded reflection</text></g><g class="dg-n" data-id="writer"><rect x="860" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2" filter="url(#aml2-sh)"/><rect x="872" y="26" width="30" height="30" rx="9" fill="#e0e7ff"/><use href="#aml2-ic-file" x="878" y="32" width="18" height="18" color="#4338ca"/><text x="912" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Writer</text><text x="872" y="75.5" fill="#475569" font-size="11.5">large model tier</text></g><circle cx="208.2" cy="120.5" r="9.5" fill="#475569"/><text x="208.2" y="124.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">1</text><text x="222.7" y="127" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">pass 1, rules only</text><text x="171.9" y="171" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">typologies = [], network = false</text><circle cx="314.2" cy="208.5" r="9.5" fill="#475569"/><text x="314.2" y="212.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">2</text><text x="328.8" y="215" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">review findings and summary</text><text x="288.6" y="259" fill="#92400e" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">approved = false (matched wire pair)</text><circle cx="163.7" cy="306.5" r="9.5" fill="#b45309"/><text x="163.7" y="310.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">3</text><text x="178.2" y="313" fill="#92400e" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">rework: run counterparty graph</text><text x="166.6" y="357" fill="#065f46" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">round_trip [E14] across 3 hops</text><circle cx="347.2" cy="394.5" r="9.5" fill="#475569"/><text x="347.2" y="398.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">4</text><text x="361.8" y="401" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">re-verify (rev = 1)</text><text x="393.4" y="445" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">ok</text><circle cx="414" cy="492.5" r="9.5" fill="#2563eb"/><text x="414" y="496.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">5</text><text x="428.5" y="499" fill="#1d4ed8" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">ESCALATE_SAR citing [E14] and POL-4</text></svg></div></figure>
+<figure class="dg-fig"><figcaption class="dg-fig-bar"><span class="dg-fig-title">Flow B: injection quarantine and crash-safe human approval (A-006)</span><button type="button" class="dg-expand" aria-haspopup="dialog">Expand</button></figcaption><div class="dg-fig-scroll"><svg class="dg" viewBox="0 0 1080 485" role="img" aria-labelledby="aml3-title aml3-desc" font-family="system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,&#x27;Helvetica Neue&#x27;,Arial,sans-serif"><title id="aml3-title">Flow B: injection quarantine and crash-safe human approval (A-006)</title><desc id="aml3-desc">The Guard quarantines poisoned chunk N3#c0, the checkpointer saves an interrupted state that survives a process restart, and on human approval the Executor files the SAR.</desc><defs><filter id="aml3-sh" x="-8%" y="-8%" width="116%" height="126%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f172a" flood-opacity=".10"/><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#0f172a" flood-opacity=".07"/></filter><filter id="aml3-shs" x="-10%" y="-30%" width="120%" height="170%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".14"/></filter><linearGradient id="aml3-bandg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#172033"/></linearGradient><linearGradient id="aml3-zg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fef3c7" stop-opacity=".75"/><stop offset=".32" stop-color="#fffbeb"/><stop offset="1" stop-color="#fffbeb" stop-opacity=".55"/></linearGradient><linearGradient id="aml3-zg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbeafe" stop-opacity=".75"/><stop offset=".32" stop-color="#eff6ff"/><stop offset="1" stop-color="#eff6ff" stop-opacity=".55"/></linearGradient><linearGradient id="aml3-zg-rose" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe4e6" stop-opacity=".75"/><stop offset=".32" stop-color="#fff1f2"/><stop offset="1" stop-color="#fff1f2" stop-opacity=".55"/></linearGradient><linearGradient id="aml3-zg-slate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9" stop-opacity=".75"/><stop offset=".32" stop-color="#f8fafc"/><stop offset="1" stop-color="#f8fafc" stop-opacity=".55"/></linearGradient><marker id="aml3-ah-047857" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#047857"/></marker><marker id="aml3-ah-2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#2563eb"/></marker><marker id="aml3-ah-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#475569"/></marker><marker id="aml3-ah-e11d48" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Q3 5 1 1 z" fill="#e11d48"/></marker><pattern id="aml3-grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="#e2e8f0"/></pattern><symbol id="aml3-ic-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol><symbol id="aml3-ic-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></symbol><symbol id="aml3-ic-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4h-4"/></symbol><symbol id="aml3-ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></symbol><symbol id="aml3-ic-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol><symbol id="aml3-ic-usercheck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M2 21c0-4 3.6-7 8-7"/><path d="M15 17l2 2 4-4"/></symbol></defs><rect width="1080" height="485" rx="14" fill="url(#aml3-grid)"/><line x1="120" y1="98" x2="120" y2="471.5" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="400" y1="98" x2="400" y2="471.5" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="680" y1="98" x2="680" y2="471.5" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><line x1="960" y1="98" x2="960" y2="471.5" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round"/><g class="dg-e" data-edge="m1" data-from="" data-to=""><path d="M127,136 L393,136" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml3-ah-475569)"/></g><g class="dg-e" data-edge="m2" data-from="" data-to=""><path d="M407,251 L673,251" fill="none" stroke="#2563eb" stroke-width="2.0" stroke-linecap="round" marker-end="url(#aml3-ah-2563eb)"/></g><g class="dg-e" data-edge="m3" data-from="" data-to=""><path d="M127,355.5 L673,355.5" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml3-ah-047857)"/></g><g class="dg-e" data-edge="m4" data-from="" data-to=""><path d="M687,399.5 L953,399.5" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml3-ah-e11d48)"/></g><g class="dg-e" data-edge="m5" data-from="" data-to=""><path d="M953,443.5 L127,443.5" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" marker-end="url(#aml3-ah-047857)"/></g><g class="dg-n" data-id="analyst"><rect x="20" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml3-sh)"/><rect x="32" y="26" width="30" height="30" rx="9" fill="#f1f5f9"/><use href="#aml3-ic-usercheck" x="38" y="32" width="18" height="18" color="#334155"/><text x="72" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Analyst</text><text x="32" y="75.5" fill="#475569" font-size="11.5">human in the loop</text></g><g class="dg-n" data-id="guard"><rect x="300" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#fecdd3" stroke-width="1.2" filter="url(#aml3-sh)"/><rect x="312" y="26" width="30" height="30" rx="9" fill="#ffe4e6"/><use href="#aml3-ic-shield" x="318" y="32" width="18" height="18" color="#be123c"/><text x="352" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Guard and Media</text><text x="312" y="75.5" fill="#475569" font-size="11.5">untrusted-output scan</text></g><g class="dg-n" data-id="ckpt"><rect x="580" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.2" filter="url(#aml3-sh)"/><rect x="592" y="26" width="30" height="30" rx="9" fill="#dbeafe"/><use href="#aml3-ic-db" x="598" y="32" width="18" height="18" color="#1d4ed8"/><text x="632" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Checkpointer</text><text x="592" y="75.5" fill="#475569" font-size="11.5">checkpoints.sqlite</text></g><g class="dg-n" data-id="exec"><rect x="860" y="14" width="200" height="84" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" filter="url(#aml3-sh)"/><rect x="872" y="26" width="30" height="30" rx="9" fill="#fef3c7"/><use href="#aml3-ic-send" x="878" y="32" width="18" height="18" color="#b45309"/><text x="912" y="45.3" fill="#0f172a" font-size="13.5" font-weight="700">Executor</text><text x="872" y="75.5" fill="#475569" font-size="11.5">write ACL</text></g><g class="dg-note" data-id="n-quar"><rect x="418" y="162" width="300" height="53" rx="10" fill="#fff1f2" stroke="#fecdd3"/><rect x="418" y="170" width="4" height="37" rx="2" fill="#f43f5e"/><use href="#aml3-ic-ban" x="432" y="179.5" width="18" height="18" color="#be123c"/><text x="458" y="179" fill="#be123c" font-size="12.0" font-weight="600">Chunk N3#c0 quarantined: embedded</text><text x="458" y="195.5" fill="#be123c" font-size="12.0" font-weight="600">instruction to close the alert</text></g><g class="dg-note" data-id="n-restart"><rect x="60" y="279" width="960" height="36.5" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><rect x="60" y="287" width="4" height="20.5" rx="2" fill="#64748b"/><use href="#aml3-ic-refresh" x="74" y="288.2" width="18" height="18" color="#334155"/><text x="100" y="296" fill="#334155" font-size="12.0" font-weight="600">Process restart or redeploy: pending state is intact in SQLite</text></g><circle cx="207.4" cy="120.5" r="9.5" fill="#475569"/><text x="207.4" y="124.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">1</text><text x="221.9" y="127" fill="#334155" font-size="12.5" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">investigate A-006</text><circle cx="461.7" cy="235.5" r="9.5" fill="#2563eb"/><text x="461.7" y="239.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">2</text><text x="476.2" y="242" fill="#1d4ed8" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">save status = interrupted</text><circle cx="293.6" cy="340" r="9.5" fill="#047857"/><text x="293.6" y="344" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">3</text><text x="308.1" y="346.5" fill="#065f46" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">POST /api/approvals/{tid} approve</text><circle cx="755" cy="384" r="9.5" fill="#e11d48"/><text x="755" y="388" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">4</text><text x="769.5" y="390.5" fill="#be123c" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">file_sar(approval_id)</text><circle cx="434.4" cy="428" r="9.5" fill="#047857"/><text x="434.4" y="432" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">5</text><text x="448.9" y="434.5" fill="#065f46" font-size="12.5" font-weight="700" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">SAR-A-006 filed, memory updated</text></svg></div></figure><!-- dg:end aml-flows -->
     </div>
 
     <div class="split">
@@ -569,7 +585,7 @@
               <tr><td><code>adverse_media_search</code></td><td>media</td><td><span class="tag tag-ro">Read</span></td><td><code>untrusted_output=True</code> &rarr; quarantine scan</td></tr>
               <tr><td><code>policy_search</code></td><td>planner, critic, writer</td><td><span class="tag tag-ro">Read</span></td><td>Hybrid BM25 + vector + RRF over <code>POL-1..6</code></td></tr>
               <tr><td><code>similar_cases</code> / <code>entity_facts</code></td><td>triage (+ kyc)</td><td><span class="tag tag-ro">Read</span></td><td>Episodic &amp; semantic 256-d cosine retrieval</td></tr>
-              <tr><td><code>file_sar</code> / <code>close_alert</code></td><td><strong>executor only</strong></td><td><span class="tag tag-sar">Excluded</span></td><td>Requires <code>approval_id</code>; idempotent ledger</td></tr>
+              <tr><td><code>file_sar</code> / <code>close_alert</code></td><td><strong>executor only</strong></td><td><span class="tag tag-sar">Excluded</span></td><td>Requires <code>approval_id</code>; in-process write ledger</td></tr>
             </tbody>
           </table>
         </div>
@@ -609,41 +625,7 @@ aml langgraph-demo</code></pre>
     <p class="sub">Measured by <code>aml eval</code> across all 8 golden cases comparing <code>RunConfig()</code> (frugal default) against <code>RunConfig.naive()</code> (all-large model, no cache, no compaction, static plan).</p>
 
     <div class="diagram-frame">
-      <svg viewBox="0 0 860 215" role="img" aria-labelledby="fin-title fin-desc">
-        <title id="fin-title">Model Cost per Case: Naive Baseline vs Frugal Architecture</title>
-        <desc id="fin-desc">Horizontal bar chart comparing average model cost per investigation in USD under illustrative tier pricing. Naive baseline costs $0.03650 per case at 9,350 tokens. Frugal architecture costs $0.00763 per case at 8,229 tokens, beating the $0.01100 target (70% reduction) with a 79.1% cost reduction and identical 100% accuracy.</desc>
-        <text x="16" y="26" font-size="13" font-weight="700" fill="#0f172a">Average Model Cost per Investigation (USD, Illustrative Tier Pricing)</text>
-
-        <!-- Axis gridlines ($0.00 to $0.04, scale: $0.04 = 520px from x=210 to x=730) -->
-        <line x1="210" y1="48" x2="210" y2="165" stroke="#94a3b8" stroke-width="1.4"/>
-        <line x1="340" y1="48" x2="340" y2="165" stroke="#e2e8f0"/>
-        <line x1="470" y1="48" x2="470" y2="165" stroke="#e2e8f0"/>
-        <line x1="600" y1="48" x2="600" y2="165" stroke="#e2e8f0"/>
-        <line x1="730" y1="48" x2="730" y2="165" stroke="#e2e8f0"/>
-
-        <text x="210" y="184" text-anchor="middle" font-size="11" fill="#475569">$0.000</text>
-        <text x="340" y="184" text-anchor="middle" font-size="11" fill="#475569">$0.010</text>
-        <text x="470" y="184" text-anchor="middle" font-size="11" fill="#475569">$0.020</text>
-        <text x="600" y="184" text-anchor="middle" font-size="11" fill="#475569">$0.030</text>
-        <text x="730" y="184" text-anchor="middle" font-size="11" fill="#475569">$0.040 / case</text>
-
-        <!-- Naive Bar: 0.03650 / 0.04 * 520 = 474.5px -->
-        <text x="198" y="82" text-anchor="end" font-size="12.5" font-weight="700" fill="#334155">Naive Baseline</text>
-        <text x="198" y="98" text-anchor="end" font-size="11" fill="#64748b">9,350 tokens &middot; all large</text>
-        <rect x="210" y="64" width="474.5" height="38" rx="5" fill="#94a3b8"/>
-        <text x="694" y="88" font-size="12.5" font-weight="700" fill="#0f172a">$0.03650 (100% accuracy)</text>
-
-        <!-- Target reference line: 70% saving = $0.01095 -> x = 210 + 142.4 = 352.4 (drawn before pill label) -->
-        <line x1="352.4" y1="48" x2="352.4" y2="165" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="5 3"/>
-        <text x="357" y="57" font-size="10.8" font-weight="700" fill="#1d4ed8">Design Target: &le; $0.01095 (&minus;70%)</text>
-
-        <!-- Frugal Bar: 0.00763 / 0.04 * 520 = 99.2px -->
-        <text x="198" y="138" text-anchor="end" font-size="12.5" font-weight="700" fill="#047857">Frugal Default</text>
-        <text x="198" y="154" text-anchor="end" font-size="11" fill="#047857">8,229 tokens &middot; routed</text>
-        <rect x="210" y="120" width="99.2" height="38" rx="5" fill="#047857"/>
-        <line x1="309.2" y1="139" x2="360" y2="139" stroke="#047857" stroke-width="1.3"/>
-        <text x="365" y="144" font-size="12.5" font-weight="700" fill="#047857">$0.00763 (&minus;79.1% cost, identical 100% accuracy)</text>
-      </svg>
+      <!-- dg:begin aml-cost --><figure class="dg-fig"><figcaption class="dg-fig-bar"><span class="dg-fig-title">Model cost per case: naive baseline versus frugal architecture</span><button type="button" class="dg-expand" aria-haspopup="dialog">Expand</button></figcaption><div class="dg-fig-scroll"><svg class="dg" viewBox="0 0 1080 375" role="img" aria-labelledby="aml4-title aml4-desc" font-family="system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,&#x27;Helvetica Neue&#x27;,Arial,sans-serif"><title id="aml4-title">Model cost per case: naive baseline versus frugal architecture</title><desc id="aml4-desc">Horizontal bar chart of average model cost per investigation in USD under illustrative tier pricing. The naive baseline costs $0.03650 per case at 9,350 tokens. The frugal default costs $0.00763 per case at 8,229 tokens, a 79.1 percent reduction, beating the $0.01095 design target (70 percent reduction) with identical 100 percent accuracy.</desc><defs><filter id="aml4-sh" x="-8%" y="-8%" width="116%" height="126%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f172a" flood-opacity=".10"/><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#0f172a" flood-opacity=".07"/></filter><filter id="aml4-shs" x="-10%" y="-30%" width="120%" height="170%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".14"/></filter><linearGradient id="aml4-bandg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#172033"/></linearGradient><linearGradient id="aml4-zg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbeafe" stop-opacity=".75"/><stop offset=".32" stop-color="#eff6ff"/><stop offset="1" stop-color="#eff6ff" stop-opacity=".55"/></linearGradient><linearGradient id="aml4-zg-emerald" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d1fae5" stop-opacity=".75"/><stop offset=".32" stop-color="#ecfdf5"/><stop offset="1" stop-color="#ecfdf5" stop-opacity=".55"/></linearGradient><linearGradient id="aml4-zg-slate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9" stop-opacity=".75"/><stop offset=".32" stop-color="#f8fafc"/><stop offset="1" stop-color="#f8fafc" stop-opacity=".55"/></linearGradient><pattern id="aml4-grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="#e2e8f0"/></pattern><symbol id="aml4-ic-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></symbol><symbol id="aml4-ic-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol><symbol id="aml4-ic-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol></defs><rect width="1080" height="375" rx="14" fill="url(#aml4-grid)"/><line x1="250" y1="112" x2="250" y2="302" stroke="#e2e8f0" stroke-width="1" stroke-linecap="round"/><line x1="347.5" y1="112" x2="347.5" y2="302" stroke="#e2e8f0" stroke-width="1" stroke-linecap="round"/><line x1="445" y1="112" x2="445" y2="302" stroke="#e2e8f0" stroke-width="1" stroke-linecap="round"/><line x1="542.5" y1="112" x2="542.5" y2="302" stroke="#e2e8f0" stroke-width="1" stroke-linecap="round"/><line x1="640" y1="112" x2="640" y2="302" stroke="#e2e8f0" stroke-width="1" stroke-linecap="round"/><g class="dg-z" data-id="p"><rect x="12" y="12" width="700" height="351" rx="16" fill="url(#aml4-zg-slate)" stroke="#e2e8f0" stroke-width="1.4"/><rect x="26" y="24" width="28" height="28" rx="9" fill="#334155"/><use href="#aml4-ic-chart" x="32" y="30" width="16" height="16" color="#ffffff"/><text x="64" y="42" fill="#0f172a" font-size="14.5" font-weight="700">Average model cost per investigation</text><text x="64" y="59" fill="#334155" font-size="11.5" font-weight="500">USD per case, illustrative tier pricing. Lower is better.</text></g><g class="dg-n" data-id="k1"><rect x="736" y="12" width="332" height="109" rx="14" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1.2" filter="url(#aml4-sh)"/><use href="#aml4-ic-chart" x="1030" y="32" width="22" height="22" color="#059669"/><text x="752" y="58" fill="#047857" font-size="30" font-weight="800">79.1%</text><text x="752" y="81" fill="#0f172a" font-size="12.5" font-weight="700">cheaper per case</text><text x="752" y="99" fill="#475569" font-size="11.5">$0.03650 down to $0.00763 under illustrative tier pricing</text></g><g class="dg-n" data-id="k2"><rect x="736" y="133" width="332" height="109" rx="14" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.2" filter="url(#aml4-sh)"/><use href="#aml4-ic-target" x="1030" y="153" width="22" height="22" color="#2563eb"/><text x="752" y="179" fill="#1d4ed8" font-size="30" font-weight="800">100%</text><text x="752" y="202" fill="#0f172a" font-size="12.5" font-weight="700">accuracy unchanged</text><text x="752" y="220" fill="#475569" font-size="11.5">All 8 golden cases pass in both configurations</text></g><g class="dg-n" data-id="k3"><rect x="736" y="254" width="332" height="109" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2" filter="url(#aml4-sh)"/><use href="#aml4-ic-cpu" x="1030" y="274" width="22" height="22" color="#475569"/><text x="752" y="300" fill="#334155" font-size="30" font-weight="800">12%</text><text x="752" y="323" fill="#0f172a" font-size="12.5" font-weight="700">fewer tokens</text><text x="752" y="341" fill="#475569" font-size="11.5">9,350 down to 8,229 per case through routing and caching</text></g><line x1="250" y1="302" x2="640" y2="302" stroke="#64748b" stroke-width="2" stroke-linecap="round"/><line x1="250" y1="297" x2="250" y2="310" stroke="#64748b" stroke-width="1.6"/><text x="250" y="326" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600">$0.000</text><line x1="347.5" y1="297" x2="347.5" y2="310" stroke="#64748b" stroke-width="1.6"/><text x="347.5" y="326" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600">$0.010</text><line x1="445" y1="297" x2="445" y2="310" stroke="#64748b" stroke-width="1.6"/><text x="445" y="326" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600">$0.020</text><line x1="542.5" y1="297" x2="542.5" y2="310" stroke="#64748b" stroke-width="1.6"/><text x="542.5" y="326" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600">$0.030</text><line x1="640" y1="297" x2="640" y2="310" stroke="#64748b" stroke-width="1.6"/><text x="640" y="326" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600">$0.040</text><line x1="356.8" y1="96" x2="356.8" y2="302" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round"/><rect x="362.8" y="77" width="185.6" height="22" rx="11" fill="#eff6ff" stroke="#bfdbfe"/><text x="371.8" y="92" fill="#1d4ed8" font-size="11" font-weight="700">Design target: $0.01095 (-70%)</text><text x="30" y="146" fill="#0f172a" font-size="13.5" font-weight="700" text-anchor="start">Naive baseline</text><text x="30" y="164" fill="#475569" font-size="11.5" text-anchor="start">9,350 tokens, all large model, no cache</text><rect x="250" y="132" width="390" height="38" rx="19" fill="#f1f5f9"/><rect x="250" y="132" width="355.9" height="38" rx="19" fill="#334155"/><text x="615.9" y="156" fill="#0f172a" font-size="14" font-weight="700" text-anchor="start">$0.03650</text><text x="30" y="230" fill="#0f172a" font-size="13.5" font-weight="700" text-anchor="start">Frugal default</text><text x="30" y="248" fill="#475569" font-size="11.5" text-anchor="start">8,229 tokens, routed small and large tiers</text><rect x="250" y="216" width="390" height="38" rx="19" fill="#d1fae5"/><rect x="250" y="216" width="74.4" height="38" rx="19" fill="#047857"/><text x="334.4" y="240" fill="#0f172a" font-size="14" font-weight="700" text-anchor="start">$0.00763</text></svg></div></figure><!-- dg:end aml-cost -->
     </div>
 
     <h3>Golden Case Matrix (CI Gate)</h3>
@@ -681,7 +663,7 @@ aml langgraph-demo</code></pre>
     </dl>
     <dl class="adr">
       <dt>ADR-003 &amp; ADR-004: Structural Write Isolation &amp; Four-Layer Injection Defense</dt>
-      <dd><strong>Decision:</strong> Keep <code>file_sar</code> and <code>close_alert</code> out of every LLM prompt and MCP server; gate execution behind SQLite checkpoints + <code>approval_id</code> + idempotent <code>write_log</code>; quarantine untrusted media before context assembly. <strong>Why:</strong> Prompt instructions alone are never a security boundary.</dd>
+      <dd><strong>Decision:</strong> Keep <code>file_sar</code> and <code>close_alert</code> out of every LLM prompt and MCP server; gate execution behind SQLite checkpoints + <code>approval_id</code> + <code>write_log</code>; quarantine untrusted media before context assembly. <strong>Why:</strong> Prompt instructions alone are never a security boundary.</dd>
     </dl>
 
     <h3>Production Cloud Mapping (Local &rarr; GCP)</h3>
@@ -745,5 +727,138 @@ aml langgraph-demo</code></pre>
   });
 })();
 </script>
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('[role="tab"]'));
+  function selected() { return tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0]; }
+  function syncHash() {
+    var t = selected();
+    if (t && t.id) { try { history.replaceState(null, '', '#' + t.id); } catch (e) {} }
+  }
+  function fromHash() {
+    var id; try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+    if (!id) return;
+    var t = tabs.filter(function (x) { return x.id === id || x.getAttribute('aria-controls') === id; })[0];
+    if (t && t !== selected()) t.click();
+  }
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () { setTimeout(syncHash, 0); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        var n = e.key === 'Home' ? tabs[0] : tabs[tabs.length - 1];
+        n.click(); n.focus();
+      } else { setTimeout(syncHash, 0); }
+    });
+  });
+  addEventListener('hashchange', fromHash);
+  fromHash();
+
+  var dlg = document.createElement('dialog');
+  dlg.className = 'dgm-dialog';
+  dlg.setAttribute('aria-label', 'Diagram, full size');
+  dlg.innerHTML = '<div class="dgm-bar"><strong class="dgm-title"></strong><button type="button" class="dgm-close">Close</button></div><div class="dgm-body"></div>';
+  document.body.appendChild(dlg);
+  var body = dlg.querySelector('.dgm-body'), ttl = dlg.querySelector('.dgm-title'), opener = null;
+  dlg.querySelector('.dgm-close').addEventListener('click', function () { dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', function () { body.textContent = ''; if (opener) opener.focus(); });
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  [].slice.call(document.querySelectorAll('svg[role="img"]')).forEach(function (svg) {
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    if (!vb || vb.width < 300) return;
+    var box = svg.parentElement;
+    var tEl = svg.querySelector('title');
+    var label = (tEl && tEl.textContent) || svg.getAttribute('aria-label') || 'Diagram';
+    var fig = svg.closest('.dg-fig');
+    var b = fig && fig.querySelector('.dg-expand');
+    if (b) { b.setAttribute('aria-label', 'Expand diagram: ' + label); } else {
+      b = document.createElement('button');
+      b.type = 'button'; b.className = 'dgm-btn'; b.textContent = 'Expand diagram';
+      b.setAttribute('aria-label', 'Expand diagram: ' + label);
+      box.parentElement.insertBefore(b, box);
+    }
+    b.addEventListener('click', function () {
+      var clone = svg.cloneNode(true);
+      clone.removeAttribute('aria-labelledby');
+      clone.setAttribute('aria-label', label);
+      var ids = [].slice.call(clone.querySelectorAll('[id]')).map(function (n) { return n.id; });
+      var html = clone.outerHTML;
+      ids.forEach(function (id) {
+        var e = esc(id);
+        html = html.replace(new RegExp('id="' + e + '"', 'g'), 'id="' + id + '-x"')
+                   .replace(new RegExp('url\\(#' + e + '\\)', 'g'), 'url(#' + id + '-x)')
+                   .replace(new RegExp('href="#' + e + '"', 'g'), 'href="#' + id + '-x"');
+      });
+      body.innerHTML = html;
+      var s = body.firstElementChild;
+      s.style.width = 'max(100%, ' + Math.round(vb.width * 1.3) + 'px)';
+      s.style.minWidth = '0'; s.style.height = 'auto';
+      ttl.textContent = label;
+      opener = b;
+      dlg.showModal();
+    });
+  });
+})();
+</script>
+<!-- dg:js:begin --><script>
+(function () {
+  /* dg: hover a card to highlight its connections */
+  [].slice.call(document.querySelectorAll('svg.dg')).forEach(function (svg) {
+    var nodes = [].slice.call(svg.querySelectorAll('.dg-n[data-id]'));
+    var edges = [].slice.call(svg.querySelectorAll('.dg-e[data-from]')).filter(function (e) { return e.getAttribute('data-from') || e.getAttribute('data-to'); });
+    if (!edges.length) return;
+    function clear() {
+      svg.classList.remove('dg-focus');
+      [].slice.call(svg.querySelectorAll('.dg-hl')).forEach(function (e) { e.classList.remove('dg-hl'); });
+    }
+    function focus(id) {
+      clear();
+      var keep = {};
+      keep[id] = true;
+      var hit = false;
+      edges.forEach(function (e) {
+        var f = e.getAttribute('data-from'), t = e.getAttribute('data-to');
+        if (f !== id && t !== id) return;
+        hit = true;
+        e.classList.add('dg-hl');
+        keep[f] = keep[t] = true;
+        var lab = svg.querySelector('.dg-el[data-edge="' + e.getAttribute('data-edge') + '"]');
+        if (lab) lab.classList.add('dg-hl');
+      });
+      if (!hit) return;
+      svg.classList.add('dg-focus');
+      nodes.forEach(function (n) { if (keep[n.getAttribute('data-id')]) n.classList.add('dg-hl'); });
+    }
+    nodes.forEach(function (n) {
+      n.addEventListener('mouseenter', function () { focus(n.getAttribute('data-id')); });
+      n.addEventListener('mouseleave', clear);
+    });
+  });
+})();
+</script><!-- dg:js:end -->
+<!-- site:js:begin --><script>
+(function () {
+  /* site: copy buttons on code blocks, back-to-top */
+  [].slice.call(document.querySelectorAll('pre')).forEach(function (pre) {
+    if (pre.querySelector('.copy-btn')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'copy-btn'; b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy code to clipboard');
+    b.addEventListener('click', function () {
+      var c = pre.cloneNode(true), x = c.querySelector('.copy-btn'); if (x) x.remove();
+      var done = function (m) { b.textContent = m; setTimeout(function () { b.textContent = 'Copy'; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.textContent).then(function () { done('Copied'); }, function () { done('Press Ctrl+C'); });
+      else done('Press Ctrl+C');
+    });
+    pre.appendChild(b);
+  });
+  var up = document.createElement('button');
+  up.type = 'button'; up.className = 'to-top'; up.textContent = '\u2191'; up.setAttribute('aria-label', 'Back to top');
+  up.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  document.body.appendChild(up);
+  addEventListener('scroll', function () { up.classList.toggle('show', scrollY > 700); }, { passive: true });
+})();
+</script><!-- site:js:end -->
 </body>
 </html>

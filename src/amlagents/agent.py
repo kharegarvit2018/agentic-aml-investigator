@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from .guardrails import OutputError, guard_untrusted, validate_output
+from .guardrails import OutputError, validate_output
 from .llm import BudgetExceeded, ModelResponse, ModelRouter, ResponseCache, TokenBudget
 from .memory import ShortTermMemory
 from .observability import Tracer
@@ -76,6 +76,12 @@ class AgentResult:
     steps: int = 0
     evidence: list[str] = field(default_factory=list)
     compactions: int = 0
+    tool_errors: list[str] = field(default_factory=list)
+
+    @property
+    def final_status(self) -> str:
+        """`ok` only if the run finished cleanly AND no tool call failed along the way (a failed check must not look clean)."""
+        return "tool_error" if self.status == "ok" and self.tool_errors else self.status
 
 
 class Agent:
@@ -92,40 +98,38 @@ class Agent:
     def run(self, task: dict[str, Any], ctx: RunContext) -> AgentResult:
         stm = ShortTermMemory(ctx.config.compaction_tokens)
         stm.add({"role": "user", "content": json.dumps(task, default=str)})
-        schemas, my_evidence, retried = ctx.registry.schemas(self.tools), [], False
+        schemas, my_evidence, errors, retried = ctx.registry.schemas(self.tools), [], [], False
         with ctx.tracer.span("agent.run", **{"gen_ai.agent.name": self.name}) as span:
             for step in range(1, ctx.config.max_steps + 1):
                 try:
                     resp = ctx.call_model(self, self.system_prompt(), stm.messages, schemas)
                 except BudgetExceeded as exc:
                     span["attrs"]["budget"] = str(exc)
-                    return AgentResult(self.name, {"error": str(exc)}, "budget_exhausted", step, my_evidence, stm.compactions)
+                    return AgentResult(self.name, {"error": str(exc)}, "budget_exhausted", step, my_evidence, stm.compactions, errors)
                 if resp.tool_calls:
                     stm.add({"role": "assistant", "content": "", "tool_calls": [c.__dict__ for c in resp.tool_calls]})
                     for call in resp.tool_calls:
-                        stm.add(self._execute(call, ctx, my_evidence))
+                        stm.add(self._execute(call, ctx, my_evidence, errors))
                     continue
                 try:
                     output = json.loads(resp.text)
                     validate_output(output, self.required, {e.id for e in ctx.evidence}, self.allowed)
                     span["attrs"]["steps"] = step
-                    return AgentResult(self.name, output, "ok", step, my_evidence, stm.compactions)
+                    return AgentResult(self.name, output, "ok", step, my_evidence, stm.compactions, errors)
                 except (json.JSONDecodeError, OutputError) as exc:
                     if retried:
-                        return AgentResult(self.name, {"error": str(exc)}, "invalid_output", step, my_evidence, stm.compactions)
+                        return AgentResult(self.name, {"error": str(exc)}, "invalid_output", step, my_evidence, stm.compactions, errors)
                     retried = True  # self-correction: feed the validation error back once
                     stm.add({"role": "user", "content": json.dumps({"validation_error": str(exc)})})
-            return AgentResult(self.name, {"error": "max steps reached"}, "max_steps", ctx.config.max_steps, my_evidence, stm.compactions)
+            return AgentResult(self.name, {"error": "max steps reached"}, "max_steps", ctx.config.max_steps, my_evidence, stm.compactions, errors)
 
-    def _execute(self, call: Any, ctx: RunContext, my_evidence: list[str]) -> dict[str, Any]:
+    def _execute(self, call: Any, ctx: RunContext, my_evidence: list[str], errors: list[str]) -> dict[str, Any]:
         with ctx.tracer.span("tool.call", tool=call.name, agent=self.name) as span:
             try:
                 if call.name not in self.tools:
                     raise ToolError(f"tool '{call.name}' not available to {self.name}")
-                result = ctx.registry.call(call.name, call.args, agent=self.name)
-                quarantined: list[str] = []
-                if ctx.registry.tools[call.name].untrusted_output:
-                    result, quarantined = guard_untrusted(result)
+                result, quarantined = ctx.registry.call_guarded(call.name, call.args, agent=self.name)
+                if quarantined:
                     span["attrs"]["quarantined"] = len(quarantined)
                 eid = ctx.add_evidence(self.name, call.name, call.args, quarantined)
                 my_evidence.append(eid)
@@ -134,5 +138,6 @@ class Agent:
                     payload["quarantined"] = quarantined
             except ToolError as exc:
                 span["status"] = "error"
+                errors.append(f"{call.name}: {exc}")
                 payload = {"error": str(exc)}
         return {"role": "tool", "name": call.name, "tool_call_id": call.id, "content": json.dumps(payload, default=str)}

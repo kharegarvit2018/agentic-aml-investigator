@@ -46,7 +46,7 @@ def test_hitl_reject_approve_and_edit():
 def test_auto_close_and_learning():
     inv = Investigator()
     s = inv.investigate("A-008")
-    assert s["action"] == "auto_closed" and s["plan"] == ["kyc", "transactions"]
+    assert s["action"] == "auto_closed" and s["plan"] == ["kyc", "transactions", "media"]  # media must run for an alert to auto-close
     assert inv.episodic.search("dormant reactivation")[0]["key"] == "A-008"
     again = inv.investigate("A-008")
     assert "A-008" in again["triage"]["precedent"]  # episodic memory used as precedent

@@ -19,11 +19,11 @@ def make_registry():
         """Read something."""
         return {"items": list(range(5)), "text": "abcdefghijklmnop", "x": x, "n": n}
 
-    @reg.register(side_effect="write")
-    def write(x: str) -> dict:
+    @reg.register(side_effect="write", bind="narrative")
+    def write(alert_id: str, narrative: str) -> dict:
         """Write something."""
         write.calls = getattr(write, "calls", 0) + 1
-        return {"ok": x, "calls": write.calls}
+        return {"ok": alert_id, "calls": write.calls}
 
     return reg
 
@@ -35,10 +35,12 @@ def test_tool_schema_permissions_truncation_and_idempotency():
     assert out["items"] == [0, 1, "... 3 more truncated"] and out["text"] == "abcdefghij..."
     with pytest.raises(PermissionDenied):
         reg.call("read", {"x": "q"}, agent="intruder")
+    args = {"alert_id": "A-1", "narrative": "n"}
     with pytest.raises(PermissionDenied):
-        reg.call("write", {"x": "1"}, agent="a")
-    first = reg.call("write", {"x": "1"}, agent="a", approval_id="human:1")
-    assert reg.call("write", {"x": "1"}, agent="a", approval_id="human:1") == first  # replay-safe
+        reg.call("write", args, agent="a")
+    token = reg.ledger.issue_human("A-1", "write", "n", "lead")
+    first = reg.call("write", args, agent="a", approval_id=token)
+    assert reg.call("write", args, agent="a", approval_id=token) == first  # replay-safe: original result, no second execution
     with pytest.raises(ToolError, match="invalid arguments"):
         reg.call("read", {"bogus": 1}, agent="a")
     with pytest.raises(ToolError, match="unknown tool"):

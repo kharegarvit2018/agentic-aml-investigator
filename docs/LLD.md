@@ -13,9 +13,16 @@ flowchart TD
     CLI --> WEB["web/app.py"]
     CLI --> MCP["mcp_server.py"]
     CLI --> LGA["adapters/langgraph_adapter.py"]
-    ADK["adapters/adk_adapter.py"] --> WF
+    ADK["adapters/adk_adapter.py"] --> TL
+    MCP --> TL
+    WEB --> AUTH["auth.py"]
+    A2A --> AUTH
     WEB --> A2A["a2a.py"]
     WEB --> WF
+    WF --> APR["approvals.py"]
+    GR --> SEC["security.py"]
+    APR --> SEC
+    TL --> APR
     EV --> WF
     WF --> GR["graph.py"]
     WF --> SP["specialists.py"]
@@ -33,7 +40,7 @@ flowchart TD
     MEM --> RAG
 ```
 
-**Zero-Dependency Core Invariant:** `data.py`, `llm.py` (offline path), `tools.py`, `aml_tools.py`, `rag.py`, `memory.py`, `guardrails.py`, `agent.py`, `specialists.py`, `graph.py`, `workflow.py`, and `evals.py` import **only Python 3.10+ standard library modules**. Optional integrations (`fastapi`, `opentelemetry`, `mcp`, `langgraph`, `google-adk`, `anthropic`) are lazy-imported inside factory functions.
+**Zero-Dependency Core Invariant:** `data.py`, `llm.py` (offline path), `tools.py`, `aml_tools.py`, `rag.py`, `memory.py`, `guardrails.py`, `agent.py`, `specialists.py`, `graph.py`, `workflow.py`, `evals.py`, `security.py`, `approvals.py` and `auth.py` import **only Python 3.10+ standard library modules** (`auth.py` lazy-imports `fastapi` inside `bearer_dependency`). Optional integrations (`fastapi`, `opentelemetry`, `mcp`, `langgraph`, `google-adk`, `anthropic`) are lazy-imported inside factory functions.
 
 ---
 
@@ -53,14 +60,14 @@ Persisted as JSON after every graph node in `checkpoints.sqlite`:
 | `critic` | `dict` | `n_critic` | `{approved: bool, gaps: list[str], feedback: str, findings}` |
 | `revisions` | `int` | `n_critic` / `n_rework` | Number of reflection rework cycles completed (`0` or `1`) |
 | `report` | `dict` | `n_write` | `{disposition, typologies, narrative, confidence, findings, cited}` |
-| `agent_status` | `dict[str, str]` | `_snapshot` | Per-agent terminal status: `ok` \| `max_steps` \| `budget_exhausted` \| `invalid_output` |
+| `agent_status` | `dict[str, str]` | `_snapshot` | Per-agent terminal status: `ok` \| `max_steps` \| `budget_exhausted` \| `invalid_output` \| `tool_error` (finished, but a tool call failed along the way) \| `error` (remote agent failure) |
 | `evidence` | `list[dict]` | `_snapshot` | Serialized `Evidence(id, agent, tool, args, quarantined)` ledger (`E1..En`) |
 | `usage` | `dict` | `_snapshot` | `{tokens: int, usd: float, by_model: {model: {input, output, usd}}}` |
 | `human_decision` | `dict` | `Investigator.decide` | `{decision: "approve"|"reject", reviewer: str, edited_narrative: str|None}` |
-| `approval_id` | `str \| None` | `n_human_review` | `human:<reviewer>:<8hex>` when approved, `None` when rejected |
-| `action` | `str` | `n_auto_close` / `n_human_review` / `n_execute` | `auto_closed` \| `sar_filed` \| `closed` \| `returned_to_analyst` \| `info_requested` |
+| `approval_id` | `str \| None` | `n_human_review` | Signed ledger token `<record id>.<hmac hex>` (record id `human:<reviewer>:<12hex>`) when approved and the disposition has a write action, else `None` |
+| `action` | `str` | `n_auto_close` / `n_human_review` / `n_execute` | `auto_closed` \| `sar_filed` \| `closed` \| `returned_to_analyst` \| `info_requested` \| `write_refused` (ledger refused or the tool failed; `action_error` holds the reason) |
 | `action_result` | `dict` | `n_auto_close` / `n_execute` | Output of `file_sar` or `close_alert` |
-| `learned` | `bool` | `n_learn` | `True` once episodic & semantic memories are committed |
+| `learned` | `bool` | `n_learn` | `True` once episodic & semantic memories are committed; `False` after a rejection or a refused write (the model's disposition is not recorded when a human did not confirm it) |
 
 ### 2.2 SQLite Persistence Schemas (`graph.py` & `memory.py`)
 
@@ -73,7 +80,31 @@ CREATE TABLE IF NOT EXISTS checkpoints (
     status    TEXT,      -- 'running' | 'interrupted' | 'done'
     state     TEXT,      -- JSON-serialized workflow state
     ts        REAL,      -- Unix epoch timestamp
+    sig       TEXT,      -- HMAC-SHA256 over (thread_id, seq, next_node, status, state); NULL/invalid rows are refused
     PRIMARY KEY (thread_id, seq)
+);
+-- A database created before signing gets the `sig` column added on open; its old rows have no signature and are refused.
+-- A `writes` table from before claims gets `state` added (existing rows become 'done').
+
+-- approvals.sqlite: signed approval records and the write log (idempotency)
+CREATE TABLE IF NOT EXISTS approvals (
+    approval_id  TEXT PRIMARY KEY,  -- "<kind>:<reviewer or policy>:<12hex>"; the token handed to write tools is "<approval_id>.<sig>"
+    kind         TEXT,              -- 'human' | 'policy'
+    alert_id     TEXT,
+    action       TEXT,              -- 'file_sar' | 'close_alert'
+    content_hash TEXT,              -- sha256 of the narrative (file_sar) or reason (close_alert) that was approved
+    reviewer     TEXT,              -- authenticated principal, or the policy name
+    basis        TEXT,              -- JSON; for policy records: risk score, threshold, agents ok, adverse media, sanctions
+    issued_at    TEXT,
+    sig          TEXT               -- HMAC-SHA256 over the eight fields above
+);
+CREATE TABLE IF NOT EXISTS writes (
+    approval_id  TEXT PRIMARY KEY,  -- an approval can be consumed once
+    alert_id     TEXT, action TEXT, content_hash TEXT,
+    result       TEXT,              -- JSON result returned on replay (NULL while claimed)
+    ts           TEXT,
+    state        TEXT NOT NULL DEFAULT 'done',  -- 'claimed' (executing, or the executor died) | 'done'
+    UNIQUE (alert_id, action)       -- one SAR / one closure per alert
 );
 
 -- memory.sqlite: episodic precedent & semantic entity facts
@@ -96,6 +127,8 @@ CREATE TABLE IF NOT EXISTS facts (
 
 ## 3. Tool Registry & Permission Matrix (`aml_tools.py` & `tools.py`)
 
+Every tool call, from an agent or from the MCP/ADK adapters, goes through `ToolRegistry.call` (ACL, argument check, ledger verification for writes). Tool exceptions (unknown ids, bad types) are converted to `ToolError`. `ToolRegistry.call_guarded` adds the injection guard for `untrusted_output` tools; `ToolGateway(registry, principal)` wraps that with a sliding-window call budget (default 120 calls per 60 s) and builds callables with the tool's own signature for MCP (`principal="mcp"`, read tools only via `grant_read`) and ADK (the specialist's own name).
+
 | Tool Name | Side Effect | Untrusted Output | Allowed Agents (`allowed_agents`) | Exposed on MCP? | Core Logic |
 |---|---|---|---|---|---|
 | `get_alert` | `read` | No | `triage`, `kyc`, `transactions`, `media`, `writer` | Yes | Returns alert metadata (strips evaluation `truth` key) |
@@ -108,8 +141,10 @@ CREATE TABLE IF NOT EXISTS facts (
 | `policy_search` | `read` | No | `writer`, `critic`, `planner` | Yes | `HybridIndex.search(k=2)` over `POL-1..POL-6` |
 | `similar_cases` | `read` | No | `triage` | Yes | `EpisodicMemory.search(query, k=2)` cosine lookup |
 | `entity_facts` | `read` | No | `triage`, `kyc` | Yes | `SemanticMemory.search(cid, k=3, where={"entity": cid})` |
-| `file_sar` | **`write`** | No | **`executor` only** | **No** | Requires `approval_id`; idempotent via `write_log[f"file_sar:{approval_id}:{json_args}"]` |
-| `close_alert` | **`write`** | No | **`executor` only** | **No** | Requires `approval_id` (`human:...` or `policy:auto-close`); idempotent |
+| `file_sar` | **`write`** | No | **`executor` only** | **No** | Requires a signed ledger token bound to (`alert_id`, `file_sar`, hash of `narrative`); consumed once, replay returns the stored result |
+| `close_alert` | **`write`** | No | **`executor` only** | **No** | Requires a signed ledger token (`human` record, or the `policy` record issued by `n_auto_close`) bound to (`alert_id`, `close_alert`, hash of `reason`); idempotent |
+
+**Ledger verification order (`ApprovalLedger.verify`):** token shape -> record exists -> HMAC valid (both the stored row and the token) -> alert matches -> action matches -> content hash matches. Then `claim` runs in a `BEGIN IMMEDIATE` transaction: no `writes` row -> insert one with `state='claimed'` and the caller executes the tool; a `done` row for this approval, or for the same (alert, action) with identical content -> return the stored result; different content -> refuse; a live `claimed` row -> wait up to `wait_s` (5 s) then refuse; a `claimed` row older than `claim_ttl_s` (60 s) -> take it over. The executor then calls `complete` (state `done`, result stored) or, if the tool raised, `release` (row deleted). `audit()` reports any row still `claimed`. Database errors become `PermissionDenied` (integrity conflict) or `ToolError` (ledger unavailable), never an uncaught exception. Non-object tool arguments (for example a model emitting `null`) are a `ToolError`.
 
 ---
 
@@ -167,12 +202,12 @@ sequenceDiagram
     WF->>WF: Save checkpoint (seq=6, next_node="human_review", status="interrupted")
     WF-->>UI: {status: "interrupted", thread_id: "A-006-...", quarantined: ["N3#c0"]}
 
-    Note over UI,WF: Process may restart here; state is reloaded from checkpoints.sqlite
-    UI->>WF: POST /api/approvals/{thread_id} {"decision": "approve", "reviewer": "lead"}
-    WF->>WF: Load latest checkpoint -> n_human_review issues approval_id="human:lead:..."
-    WF->>EXE: registry.call("file_sar", ..., agent="executor", approval_id="human:lead:...")
-    EXE-->>WF: {"filed": "SAR-A-006"} (recorded in idempotent write_log)
-    WF->>WF: n_learn writes EpisodicMemory + SemanticMemory; checkpoint status="done"
+    Note over UI,WF: Process may restart here; state is reloaded from checkpoints.sqlite, and every row's HMAC is verified first
+    UI->>WF: POST /api/approvals/{thread_id} {"decision": "approve"} with Authorization: Bearer <lead's key>
+    WF->>WF: Verify checkpoint signature -> n_human_review issues a signed approval record (reviewer = authenticated principal "lead")
+    WF->>EXE: registry.call("file_sar", ..., agent="executor", approval_id="human:lead:<id>.<sig>")
+    EXE-->>WF: {"filed": "SAR-A-006"} (verified against the ledger, recorded in the persisted writes table)
+    WF->>WF: n_learn writes EpisodicMemory + SemanticMemory (confirmed outcomes only); checkpoint status="done"
     WF-->>UI: {status: "done", action: "sar_filed"}
 ```
 
@@ -185,9 +220,9 @@ sequenceDiagram
    - Select model via `ModelRouter.pick(agent.tier)` (`small` or `large`).
    - Check `ResponseCache` (SHA-256 over `[model, system, messages, tool_names]`); on miss, invoke `model.complete(...)` and store response.
    - Charge `TokenBudget.charge(model, usage)`. If `tokens > max_tokens` or `usd > max_usd`, catch `BudgetExceeded` and return `AgentResult(status="budget_exhausted")`.
-   - **Branch A (`resp.tool_calls` non-empty):** Append assistant tool-call turn; execute each call via `ToolRegistry.call`; if `tool.untrusted_output`, scrub via `guard_untrusted`; assign sequential `E#` in `RunContext.evidence`; append tool result to `ShortTermMemory` (triggering automatic digest compaction if over token threshold). Continue loop.
+   - **Branch A (`resp.tool_calls` non-empty):** Append assistant tool-call turn; execute each call via `ToolRegistry.call_guarded` (ACL, argument check, and `guard_untrusted` for `untrusted_output` tools); a `ToolError` becomes an error observation and is remembered in `AgentResult.tool_errors`; assign sequential `E#` in `RunContext.evidence`; append tool result to `ShortTermMemory` (triggering automatic digest compaction if over token threshold). Continue loop.
    - **Branch B (final text):** Parse JSON and run `validate_output(output, required, evidence_ids, allowed)`.
-     - Valid -> return `AgentResult(status="ok")`.
+     - Valid -> return `AgentResult(status="ok")`. Its `final_status` is `tool_error` if any tool call failed along the way; the workflow records `final_status`, so a check that errored can never look clean.
      - `JSONDecodeError` or `OutputError` -> if `not retried`, set `retried=True`, append `{"validation_error": str(exc)}` user message, and retry once; else return `AgentResult(status="invalid_output")`.
 3. If loop exhausts `max_steps`, return `AgentResult(status="max_steps")`.
 
@@ -196,24 +231,35 @@ sequenceDiagram
 ## 6. External Wire Specifications
 
 ### 6.1 FastAPI REST Endpoints (`web/app.py`)
+`/docs`, `/redoc` and `/openapi.json` are disabled unless `AML_INSECURE_DEMO=1`.
+
+**Authentication:** all rows except `GET /`, `GET /api/health` and the A2A agent card need `Authorization: Bearer <key>`. Valid keys are `AML_API_KEY` (principal `api-user`) and the keys of `AML_REVIEWERS` (JSON `{"<key>": "<reviewer>"}`); keys must be at least 16 characters. Missing or wrong key -> `401`. No key configured -> `503` (fail closed) unless `AML_INSECURE_DEMO=1` (principal `demo-analyst`, warning logged).
+
 | Method & Path | Request Body | Response Summary | Errors |
 |---|---|---|---|
-| `GET /` | — | Self-contained HTML analyst console (`web/index.html`) | — |
-| `GET /api/alerts` | — | `[{"alert_id": "A-001", "rule": "...", "created": "..."}]` | — |
-| `POST /api/investigations` | `{"alert_id": "A-006"}` | `{thread_id, alert_id, status, report, risk_score, plan, revisions, usage, action, quarantined, trace}` | `404` unknown alert |
-| `GET /api/approvals` | — | `[{"thread_id", "alert_id", "disposition", "risk_score", "narrative"}]` | — |
-| `POST /api/approvals/{thread_id}` | `{"decision": "approve"\|"reject", "reviewer": "...", "edited_narrative": null}` | Updated investigation summary after `execute` & `learn` | `400` bad decision, `409` thread not interrupted |
-| `GET /api/health` | — | `{"ok": true, "cache_hits": int, "spans": int}` | — |
+| `GET /` | — | Self-contained HTML analyst console (`web/index.html`); asks for the key and keeps it in `sessionStorage` | — |
+| `GET /api/alerts` | — | `[{"alert_id": "A-001", "rule": "...", "created": "..."}]` | `401`/`503` |
+| `POST /api/investigations` | `{"alert_id": "A-006"}` | `{thread_id, alert_id, status, report, risk_score, plan, revisions, usage, action, quarantined, trace}` | `404` unknown alert, `401`/`503` |
+| `GET /api/approvals` | — | `[{"thread_id", "alert_id", "disposition", "risk_score", "narrative"}]` (only rows whose checkpoint signature verifies) | `401`/`503` |
+| `POST /api/approvals/{thread_id}` | `{"decision": "approve"\|"reject", "edited_narrative": null}`; a `reviewer` field is **ignored**, the reviewer is the authenticated principal | Updated investigation summary after `execute` & `learn` | `400` bad decision or `edited_narrative` (not a string, or over 20,000 chars), `409` thread not interrupted or checkpoint integrity failure, `401`/`503` |
+| `GET /api/health` | — | `{"ok": true}` (liveness only; unauthenticated) | — |
 
 ### 6.2 Agent-to-Agent (A2A) Protocol (`a2a.py`)
-- **Discovery:** `GET /.well-known/agent-card.json` (aliased at `/.well-known/agent.json`), `protocolVersion: "0.3.0"`, advertising skills `aml-investigation` and `adverse-media`.
-- **RPC Endpoint:** `POST /a2a` (JSON-RPC 2.0):
+- **Discovery:** `GET /.well-known/agent-card.json` (aliased at `/.well-known/agent.json`), public, `protocolVersion: "0.3.0"`, advertising skills `aml-investigation` and `adverse-media` (ids, names, descriptions and tags only: no example payloads or identifiers).
+- **RPC Endpoint:** `POST /a2a` (JSON-RPC 2.0, bearer key required as above):
   - `method: "message/send"` with `params.message.parts`:
     - `{"kind": "data", "data": {"alert_id": "A-001"}}` -> runs full graph; returns Task with `status.state` in `{"completed", "input-required"}`.
-    - `{"kind": "data", "data": {"skill": "adverse-media", "customer_id": "C006"}}` -> runs isolated `media` specialist; consumed by `RemoteAgent` to prove cross-service specialist delegation.
+    - `{"kind": "data", "data": {"skill": "adverse-media", "customer_id": "C006"}}` -> runs isolated `media` specialist; consumed by `RemoteAgent` to prove cross-service specialist delegation. The reported `status` is the agent's `final_status`, so a failed tool call is visible to the caller.
   - `method: "tasks/get"` with `params: {"id": "<task_id>"}` -> returns stored Task or `-32001`.
-  - Error codes: `-32600` (invalid JSON-RPC), `-32601` (unknown method), `-32602` (jailbreak blocked or missing parameters), `-32001` (task not found).
+  - Error codes: `-32600` (invalid JSON-RPC, HTTP 400), `-32601` (unknown method), `-32602` (HTTP 400: jailbreak blocked, malformed params/parts, unknown or non-string `alert_id`/`customer_id`, missing parameters), `-32001` (task not found).
+- **Client:** `A2AClient(base_url, api_key=...)` sends the bearer key (or `AML_REMOTE_API_KEY`). `RemoteAgent.run` turns any failure (network, auth refusal, malformed reply) into an `AgentResult` with status `error`, which routes the case to a human.
 
 ### 6.3 Framework Adapters (`adapters/`)
 - **`langgraph_adapter.build_langgraph(inv)`:** Wraps `inv.n_*` bound methods and `inv.r_*` conditional routers in a `langgraph.graph.StateGraph(InvestigationState)` compiled with `InMemorySaver()` and `interrupt_before=["human_review"]`.
-- **`adk_adapter.build_adk_team(inv, model)`:** Wraps read-only `Tool.fn` callables in `google.adk.tools.FunctionTool`, builds 5 specialist `LlmAgent` instances (`output_key="{name}_findings"`), and attaches them as `sub_agents` under a `supervisor` `LlmAgent`.
+- **`adk_adapter.build_adk_team(inv, model)`:** Wraps read-only tools, via a per-agent `ToolGateway` (same ACL, call budget and injection quarantine as the built-in loop), in `google.adk.tools.FunctionTool`, builds 5 specialist `LlmAgent` instances (`output_key="{name}_findings"`), and attaches them as `sub_agents` under a `supervisor` `LlmAgent`. **Build-only:** tests construct the team and call its tool wrappers, but it has never been run against a model here.
+- **`mcp_server.build_mcp_server(inv)`:** stdio transport (no network listener). Registers the 10 read tools, each routed through `ToolGateway(registry, "mcp")`; write tools are not registered.
+
+### 6.4 Routing rules and configuration
+- **`Investigator._auto_close_ok(state)`** (used by `r_decide` and re-checked by `n_auto_close`): every agent in `SAFETY_AGENTS` has status `ok`; disposition `CLOSE_FALSE_POSITIVE` with no typologies; `risk_score < auto_close_below_risk` (30); `findings.media.adverse_media is False` and nothing quarantined; no sanctions `true_match`, no PEP; critic `approved`. Otherwise `human_review`.
+- **`planner_policy`:** adds `media` unless `30 <= risk < 40` with no sanctions hypothesis (and `adaptive` is on).
+- **Environment:** `AML_APPROVAL_KEY` (HMAC key, 16+ chars; random per-process demo key with a one-time warning if unset), `AML_API_KEY`, `AML_REVIEWERS`, `AML_INSECURE_DEMO`, `AML_REMOTE_API_KEY`, `AML_DATA_DIR`, `AML_BASE_URL`, `AML_LLM`.

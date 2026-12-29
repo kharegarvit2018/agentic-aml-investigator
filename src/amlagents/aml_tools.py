@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from typing import Any
 
+from .approvals import ApprovalLedger
 from .data import HIGH_RISK_COUNTRIES, Bank
 from .memory import EpisodicMemory, SemanticMemory
 from .rag import Doc, HybridIndex
@@ -20,8 +21,9 @@ def _mask(name: str) -> str:
     return " ".join(p[0] + "*" * (len(p) - 1) for p in name.split())
 
 
-def build_registry(bank: Bank, episodic: EpisodicMemory, semantic: SemanticMemory, max_items: int | None = 8) -> ToolRegistry:
-    reg = ToolRegistry(max_items=max_items)
+def build_registry(bank: Bank, episodic: EpisodicMemory, semantic: SemanticMemory, max_items: int | None = 8,
+                   ledger: ApprovalLedger | None = None) -> ToolRegistry:
+    reg = ToolRegistry(max_items=max_items, ledger=ledger)
     news_index = HybridIndex([Doc(n["doc_id"], n["text"], {"title": n["title"], "customer_id": n["customer_id"], "source": n["source"]}) for n in bank.news])
     policy_index = HybridIndex([Doc(p["doc_id"], p["text"], {"title": p["title"]}) for p in bank.policies])
     filed: dict[str, Any] = {}
@@ -149,16 +151,16 @@ def build_registry(bank: Bank, episodic: EpisodicMemory, semantic: SemanticMemor
         """Semantic memory: durable facts previously learned about this customer."""
         return {"facts": semantic.search(customer_id, k=3, where={"entity": customer_id})}
 
-    @reg.register(side_effect="write", agents={"executor"})
+    @reg.register(side_effect="write", agents={"executor"}, bind="narrative")
     def file_sar(alert_id: str, narrative: str) -> dict:
-        """File a suspicious activity report (state-changing; requires human approval)."""
+        """File a suspicious activity report (state-changing; requires a signed human approval for this alert and narrative)."""
         ref = f"SAR-{alert_id}"
         filed[ref] = {"alert_id": alert_id, "narrative": narrative}
         return {"filed": ref}
 
-    @reg.register(side_effect="write", agents={"executor"})
+    @reg.register(side_effect="write", agents={"executor"}, bind="reason")
     def close_alert(alert_id: str, reason: str) -> dict:
-        """Close an alert as false positive (state-changing; requires approval or auto-close policy)."""
+        """Close an alert as false positive (state-changing; requires a signed human approval or auto-close policy record)."""
         filed[f"CLOSED-{alert_id}"] = {"alert_id": alert_id, "reason": reason}
         return {"closed": alert_id}
 

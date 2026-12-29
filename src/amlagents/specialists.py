@@ -71,7 +71,10 @@ def triage_policy(v: View):
 def planner_policy(v: View):
     tri = v.task["triage"]
     plan = ["kyc", "transactions"]
-    if not v.task.get("adaptive", True) or tri["risk_score"] >= 40 or "sanctions" in tri["hypotheses"]:
+    # Media may be skipped only when it cannot change the route: the alert is neither high enough risk to need it nor
+    # low enough to be an auto-close candidate (auto-close requires a clean adverse-media result).
+    candidate = tri["risk_score"] < v.task.get("auto_close_below_risk", 30)
+    if not v.task.get("adaptive", True) or tri["risk_score"] >= 40 or "sanctions" in tri["hypotheses"] or candidate:
         plan.append("media")
     return {"plan": plan, "rationale": f"risk {tri['risk_score']}; media {'included' if 'media' in plan else 'skipped to save cost'}"}
 
@@ -119,7 +122,7 @@ def media_policy(v: View):
     adverse, findings, other_person = False, [], []
     for r in res.get("results", []):
         text = str(r.get("text", ""))
-        if "QUARANTINED" in text:
+        if "QUARANTINED" in text or "QUARANTINED" in str(r.get("title", "")):
             continue
         born = re.search(r"born in (\d{4})", text)
         if born and birth_year and born.group(1) != birth_year:

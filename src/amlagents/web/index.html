@@ -43,7 +43,8 @@
 </style>
 </head>
 <body>
-<header><h1>AML Investigation Agents</h1><small>Synthetic data only. Offline scripted models unless an API key is configured.</small></header>
+<header><h1>AML Investigation Agents</h1><small>Synthetic data only. Offline scripted models unless an API key is configured.</small>
+  <label style="margin-left:auto"><small>API key <input id="key" type="password" autocomplete="off" placeholder="AML_API_KEY / reviewer key" style="width:16em"></small></label></header>
 <main>
   <section aria-labelledby="q">
     <h2 id="q">Alert queue</h2>
@@ -64,9 +65,14 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+// The key lives only in this tab (sessionStorage). The server derives the reviewer identity from it.
+$("key").value = sessionStorage.getItem("aml-key") || "";
+$("key").onchange = () => { sessionStorage.setItem("aml-key", $("key").value); loadAlerts().then(loadApprovals).catch(e => $("status").textContent = "Error: " + e.message); };
 async function api(path, body) {
-  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
-  if (!r.ok) throw new Error(await r.text());
+  const headers = {"Authorization": "Bearer " + (sessionStorage.getItem("aml-key") || "")};
+  if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, body ? {method:"POST", headers, body:JSON.stringify(body)} : {headers});
+  if (!r.ok) throw new Error(r.status === 401 || r.status === 503 ? "enter a valid API key (the server needs AML_API_KEY or AML_REVIEWERS)" : await r.text());
   return r.json();
 }
 async function loadAlerts() {
@@ -100,11 +106,11 @@ async function loadApprovals() {
     <button class="secondary" data-t="${esc(p.thread_id)}" data-d="reject">Return to analyst</button></div></div>`).join("");
   document.querySelectorAll("#approvals button").forEach(b => b.onclick = async () => {
     b.disabled = true;
-    const r = await api(`/api/approvals/${b.dataset.t}`, {decision:b.dataset.d, reviewer:"ui-analyst"});
+    const r = await api(`/api/approvals/${b.dataset.t}`, {decision:b.dataset.d});
     render(r); await loadApprovals();
   });
 }
-loadAlerts(); loadApprovals();
+loadAlerts().then(loadApprovals).catch(e => $("status").textContent = "Error: " + e.message);
 </script>
 </body>
 </html>
